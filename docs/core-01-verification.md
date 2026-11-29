@@ -2,6 +2,8 @@
 
 Date: 2026-11-29. Scope approved by the user in DEC-20/36. Environment: Windows, Node.js 24.12.0, npm 11.21.2, Docker Desktop Linux containers. This record reports local execution only.
 
+Historical foundation record: statements about absent accounts/private endpoints describe CORE-01. Current account implementation and verification are in [CORE-02](core-02-verification.md).
+
 ## Implemented
 
 - npm workspaces: Next.js website/API, Electron main/preload + bundled React renderer, shared UI/contracts and server-only Prisma entry point.

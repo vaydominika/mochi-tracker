@@ -1,6 +1,6 @@
 # Delivery roadmap and initial backlog
 
-Status: Electron and phone-accessible web delivery from the first usable milestone is confirmed (DEC-14). CORE-01 is explicitly authorized and implemented locally (DEC-20/36); remote CI/macOS execution remains pending. Subsequent story scope/order, priorities and estimates remain proposed. Phase 1 is core MVP, not v1.0. All MUST requirements in requirements.md must be delivered or explicitly descoped before v1.0. Dependencies are ordered by risk; spikes can overlap design. This roadmap does not authorize additional implementation.
+Status: Electron and phone-accessible web delivery from the first usable milestone is confirmed (DEC-14). CORE-01 and CORE-02 are explicitly authorized and implemented locally (DEC-20/36/37); remote CI/macOS execution remains pending. Subsequent story scope/order, priorities and estimates remain proposed. Phase 1 is core MVP, not v1.0. All MUST requirements in requirements.md must be delivered or explicitly descoped before v1.0. Dependencies are ordered by risk; spikes can overlap design. This roadmap does not authorize additional implementation.
 
 ## Phase 0 — Discovery and approval
 
@@ -22,7 +22,7 @@ Exit per dependent story: user approves the relevant decisions and acceptable pl
 | Story | Requirements | Acceptance |
 |---|---|---|
 | CORE-01 Foundation | STK-01, PLT-01/04, NFR-03/07/08/13/15 | Approved stack scaffold includes Electron and responsive web entry points, shared UI/contracts, independently hosted API, isolated dev DB, migrations and CI checks; secrets excluded |
-| CORE-02 Account | AUTH-01–06/13/16, SYS-01 | Register/verify/login/recover; two-user API isolation; AC-14/19 |
+| CORE-02 Account | AUTH-01–06/10/13/16, SYS-01 | Register/verify/login/recover; two-user API isolation; Google sign-in extension approved in DEC-39; AC-14/19 |
 | DESK-01 | STK-01/11, PLT-04 | Windows/macOS Electron core UI authenticates securely; main-window close keeps tray/menu bar running; explicit Quit exits; logout clears local private state; AC-25 |
 | CORE-03 Settings/onboarding | AUTH-12, SYS-05, PLT-01/08 | Optional steps skippable; timezone/week settings stored; AC-15 |
 | CORE-04 Task CRUD | TSK-01/03/05/06/08/10/11 | Create undated or due task, edit/filter/archive; validate fields/owner; clear empty/error states |
@@ -33,7 +33,7 @@ Exit per dependent story: user approves the relevant decisions and acceptable pl
 
 Dependencies: CORE-01→02→DESK-01 and CORE-03/04→05→06; SYNC-01 follows shared account/task operations. Lifecycle before public registration release. Exit: usable Electron and responsive browser core, separate accounts and registration for the expected initial audience of about two people, no cross-user access, documented recurrence tests and accessible primary flows. The exact initial exposure model remains open; do not expose public sign-up before operational/privacy controls are ready. Full sticky-window features remain grouped below; desktop core access is no longer deferred until Phase 3.
 
-CORE-01 evidence: [verification record](core-01-verification.md). Local Windows builds/checks, browser tests, Electron smoke and PostgreSQL baseline/query passed. CI configuration exists for Linux database/browser and Windows/macOS desktop runs, but has not run remotely. CORE-02 accounts is the next proposed story; the shell does not implement DESK-01 authentication/tray behavior or claim tenant isolation for future private entities.
+CORE-01 evidence: [foundation verification](core-01-verification.md). CORE-02 evidence: [account verification](core-02-verification.md). Registration, verification, login/logout, recovery, account settings and two-user profile API isolation are implemented; Electron provides in-app registration/email-password sign-in, with browser PKCE optional (DEC-38). The next proposed story is DESK-01's remaining tray/menu-bar lifecycle and desktop polish. Its close-to-tray/Quit behavior is not implemented. CI configuration includes Linux database/mail/browser and Windows/macOS desktop checks, but remote runs and macOS validation remain pending. AC-14's future task/sticky/calendar/export/job checks must be added with those stories; the current account tests do not establish isolation for nonexistent entities.
 
 ## Phase 2 — Calendar viewing, reminders and mobile installation
 

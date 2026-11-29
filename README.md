@@ -6,7 +6,7 @@ Personal tasks, routines, calendars and desktop stickies. Electron on Windows/ma
 
 ## Status
 
-CORE-01 is a locally verified foundation: shared starter screen, secure Electron main/preload/renderer boundaries, Next.js API, PostgreSQL/Prisma baseline, tests and CI configuration. Registration, tasks, recurrence, tray lifecycle, stickies, calendars and reminders are subsequent stories. This is not a public release or production deployment.
+CORE-01 and CORE-02 are implemented locally: secure Electron/shared web foundations, verified registration, login/logout, recovery, profile/email/password settings and owner-isolated account access. Better Auth manages credentials and sessions through Prisma/PostgreSQL. Tasks, recurrence, tray lifecycle, stickies, calendars and reminders are subsequent stories. This is not a public release or production deployment.
 
 Canonical workspace: `C:\Users\boldi\Documents\ChatGPT\mochi`. Read [PROJECT.md](PROJECT.md), [AGENTS.md](AGENTS.md), [decisions](docs/decisions.md) and the [roadmap](docs/roadmap.md) before extending scope.
 
@@ -33,7 +33,7 @@ npm run db:check
 npm run dev
 ```
 
-`setup` creates an ignored `.env` with a random development database password and preserves an existing file. Never commit it. Environment variable names and roles:
+`setup` creates an ignored `.env` with a random development database password and auth secret. On an existing checkout it appends missing account/email settings without replacing existing values. Never commit it. `db:up` starts PostgreSQL and the local Mailpit inbox. Environment variable names and roles:
 
 | Variable | Role |
 |---|---|
@@ -42,12 +42,31 @@ npm run dev
 | `POSTGRES_PASSWORD` | Local Docker database password |
 | `POSTGRES_DB` | Local development database name |
 | `MOCHI_API_URL` | Desktop API origin; loopback HTTP allowed locally, HTTPS required for distributed builds |
+| `BETTER_AUTH_SECRET` | Server-only signing secret, generated locally; at least 32 characters |
+| `BETTER_AUTH_URL` | Canonical website/auth origin; local default `http://127.0.0.1:3000`, production requires HTTPS |
+| `AUTH_TRUSTED_ORIGINS` | Optional comma-separated exact additional web origins; no wildcard origins |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail transport; local Mailpit defaults to `127.0.0.1:1025` |
+| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | Optional real SMTP credentials/TLS mode; nonlocal delivery requires TLS |
 
 `dev` starts Next.js on port 3000, the loopback-only renderer on port 5173 and Electron. UI changes reload; restart the desktop command after changing main/preload source. Stop the combined command with Ctrl+C.
 
-Website: [http://localhost:3000](http://localhost:3000). On the same trusted LAN, a phone can use the computer's LAN address on port 3000 if the firewall permits it. Public hosting, HTTPS, PWA installation and push are not configured. Next.js serves the website independently of Electron.
+Website: [http://127.0.0.1:3000](http://127.0.0.1:3000) (`localhost` also allowed). Next.js serves it independently of Electron. Phone access requires a reachable server and an explicitly trusted origin; the default loopback email links are intended for this computer. A hosted HTTPS origin and matching desktop/API/email configuration are required for normal multi-device use. Public hosting, HTTPS, PWA installation and push are not configured.
 
 For individual clients, use `npm run dev:web` and `npm run dev:desktop`. Desktop requires the API to show Connected. It does not connect to the database.
+
+## Try accounts locally
+
+For an existing CORE-01 checkout, run `npm run setup`, `npm run db:up` and `npm run db:migrate`, then restart `npm run dev` so both clients load the new environment and main-process code.
+
+1. In Electron or the website, choose **Create an account**.
+2. Register with a name, email and a password of 12–128 characters.
+3. Open the captured verification email in [Mailpit](http://127.0.0.1:8025), follow the link and choose **Confirm email**.
+4. Return to Electron and sign in there with your email and password. Registration and email/password sign-in happen inside the app; the email confirmation link opens in your browser.
+5. **Your account** contains profile, email and password settings and Sign out. Recovery and verification-email resend are available from either sign-in screen; password reset links open the website.
+
+**Continue with Google** is available on sign-in/registration. Add server-only `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env`, register the exact `<BETTER_AUTH_URL>/api/auth/callback/google` redirect URI, then restart the app. Electron opens Google through the system browser and returns through the existing PKCE handoff. Troubleshooting code entry appears only after starting Google sign-in. See [Google setup and identity rules](docs/google-sign-in.md). Existing password accounts are not automatically merged with Google accounts sharing an email.
+
+Local Mailpit captures mail and does not deliver to real inboxes. Verification/reset links expire after one hour and are single-use. Password reset signs out all existing sessions; password changes sign out other sessions. Email changes require the current inbox's approval and the new inbox's verification. Electron keeps its session in OS-encrypted storage, with an in-memory fallback when OS encryption is unavailable.
 
 ## Build and verification
 
@@ -61,22 +80,22 @@ npm run test:desktop
 npm audit
 ```
 
-- `check`: Prisma validation, ESLint, TypeScript across tools/workspaces and seven focused security/contract tests.
+- `check`: Prisma validation, ESLint, TypeScript across tools/workspaces and ten focused security/contract tests.
 - `build`: generates Prisma Client and builds Next.js plus Electron main/preload/renderer; it does not produce a signed installer.
-- `test:web`: requires a completed build and free port 3000; starts a production server and tests responsive layout, connection failure/retry and headers.
-- `test:desktop`: requires a completed build and free port 3101; starts an isolated API and hidden Electron window, checks the real connection, restricted bridge, OS sandbox and popup denial, then closes test-owned processes.
+- `test:web`: requires a completed build, running local database/mail and free port 3300. Creates/migrates a separate `mochi_test` database and tests account lifecycle, two-user isolation, expiry/replay, CSRF, throttling, handoff, responsive UI and headers.
+- `test:desktop`: requires a completed build and free port 3101; uses a hidden Electron window and separate temporary user-data directory. With local database/mail configuration it checks in-app registration/login, verification/resend/recovery, optional PKCE login, encrypted session restoration after restart, profile/logout, restricted IPC, OS sandbox and popup denial. Without database configuration (desktop CI), it checks the guest shell/security only.
 - `/api/v1/health`: public versioned liveness, without private data.
 - `/api/v1/ready`: a database query; returns generic 503 on failure without database exception details.
 
 For a built local run, use `npm run start:web` and `npm run start:desktop` in separate terminals.
 
-CI is configured for browser/database checks on Linux and desktop smoke on Windows/macOS, but has not run remotely. See [verification evidence](docs/core-01-verification.md) for actual local results and limitations.
+CI is configured for database/mail/browser checks on Linux and guest desktop smoke on Windows/macOS, but has not run remotely for this feature. See [foundation evidence](docs/core-01-verification.md) and [account evidence](docs/core-02-verification.md) for actual local results and limitations. Run browser and desktop suites sequentially because their disposable account tests share `mochi_test` rate-limit fixtures. Auth tests disable Playwright traces so credentials are not recorded in trace archives.
 
 ## Database safety
 
-PostgreSQL binds only to `127.0.0.1:54329` and uses a dedicated `mochi_dev` database and named volume. `db:migrate` applies committed migrations and refuses non-loopback URLs or a different database name. The initial migration establishes an empty baseline; no account/task models exist yet.
+PostgreSQL binds only to `127.0.0.1:54329` and uses a dedicated `mochi_dev` database and named volume. `db:migrate` applies repository migrations and refuses non-loopback URLs or a different database name. The initial empty baseline is preserved; a second additive migration creates the account tables. No task/domain tables exist yet. Integration fixtures use a separate loopback `mochi_test` database; they never reset `mochi_dev` or alter existing credentials.
 
-`npm run db:down` stops the database and preserves its volume. Migration generation, destructive resets, production migrations and backup/restore need their own reviewed scope. Do not reuse local credentials in production.
+`npm run db:down` stops the database and local inbox and preserves the database volume. Mailpit messages are disposable and its inbox is bound to loopback. Destructive resets, production migrations and backup/restore need their own reviewed scope. Do not reuse local credentials in production.
 
 ## Repository layout
 
@@ -91,4 +110,4 @@ tests/                  Security/contract tests and browser tests
 docs/                   Product specifications, decisions and verification evidence
 ```
 
-Authentication is next (CORE-02). Provider credentials, private endpoints, workers, signed distribution and production hardening are not implemented. No license, production URL or public launch date has been selected.
+DESK-01's remaining tray/menu-bar lifecycle is next in the proposed sequence. Account deletion/export, production SMTP/domain, trusted-proxy throttling, broader registration abuse/privacy controls, providers, workers and signed distribution remain later work. Public sign-up exposure requires those release gates; the local rate limiter currently uses a shared conservative budget rather than trusting forwarded client IPs. No license, production URL or public launch date has been selected.

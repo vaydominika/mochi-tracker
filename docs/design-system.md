@@ -6,6 +6,22 @@ Status: proposed visual direction (DEC-24), not a final Figma design. English in
 
 Cozy, cute, minimal, calm and practical. Prioritize readable information over decoration. No guilt-inducing streaks, excessive badges or alarming overdue screens. Make common actions one or two steps; advanced controls use progressive disclosure. Provide consistent empty/loading/error/offline states and undo where safe. Do not require the mascot or animation to understand any feature.
 
+Confirmed wordmark preference: lowercase `mochi` without a trailing dot, alongside the existing pink mochi mark.
+
+Confirmed interface preference: omit eyebrow text above headings and navigation; use the main headings and navigation labels directly.
+
+Enabled buttons use a pointer cursor, including links rendered as buttons; disabled states retain their non-interactive cursor treatment.
+
+Account disclosures open and close with a restrained 200ms height transition, a gentle fade and a rotating arrow. Reduced-motion preference disables these transitions; collapsed controls are inert and excluded from the accessibility tree.
+
+Reserve symmetrical scrollbar gutters so centred content stays horizontally fixed when expanding sections introduce vertical scrolling.
+
+Verification resend uses a labelled email field with a compact **Resend** button alongside the input, aligned on one row.
+
+Google sign-in uses a clearly labelled **Continue with Google** button with the standard multicolour G. It replaces the generic browser disclosure; manual code entry is disclosed only for troubleshooting an already-started Google sign-in.
+
+The browser handoff card separates its code field and **Open Mochi** action by 16px. Long codes display an ellipsis without truncating the underlying value; focusing the read-only field selects the complete code for copying.
+
 ## Candidate palette and typography
 
 | Token family | Candidate | Use |
@@ -35,6 +51,8 @@ Pastels are surface accents, not small foreground text or the sole status indica
 Desktop/web: sidebar + content + optional detail panel; mobile: prioritize My Day, Tasks, Calendar and More, prominent quick-add action. Do not force desktop layout onto mobile. Responsive layouts tested on narrow phone, tablet and desktop; sticky windows have a compact independent layout and scroll when content exceeds window height.
 
 The foundation shell adapts spacing to window height as well as width. Its header and sidebar share the viewport height; compact desktop windows move the welcome symbol beside the text, and small phones use tighter gaps. Keep content readable and accessible rather than hiding overflow or scaling the entire interface to fit.
+
+CORE-02 extends the same theme with a centred account card, labelled fields, inline status/error messages and keyboard-accessible Radix profile/email/password tabs. Electron uses the same registration/email-password forms directly in the app (DEC-38), alongside a Google sign-in button (DEC-39); its one-time-code fallback is disclosed only after starting Google sign-in. Email links require an explicit confirmation action; registration returns to sign-in with a neutral email instruction. Account names truncate in the header and long email addresses wrap. Sign-out clears the shared account view, including other browser tabs through the auth library's session observer. Later onboarding and lifecycle/privacy screens remain unimplemented.
 
 ## Components and states
 

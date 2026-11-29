@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile, appendFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const password = randomBytes(32).toString("hex");
@@ -22,4 +22,20 @@ try {
   } else {
     throw error;
   }
+}
+
+// Add missing account configuration without replacing any existing secret.
+const environmentPath = fileURLToPath(new URL("../.env", import.meta.url));
+const existing = await readFile(environmentPath, "utf8");
+const defaults = {
+  BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
+  BETTER_AUTH_URL: "http://127.0.0.1:3000",
+  SMTP_HOST: "127.0.0.1",
+  SMTP_PORT: "1025",
+  SMTP_FROM: "Mochi <hello@mochi.local>",
+};
+const additions = Object.entries(defaults).filter(([key]) => !new RegExp(`^${key}=`, "m").test(existing));
+if (additions.length > 0) {
+  await appendFile(environmentPath, `\n${additions.map(([key, value]) => `${key}=${value}`).join("\n")}\n`);
+  console.log("Added missing local account/email configuration; existing values preserved.");
 }

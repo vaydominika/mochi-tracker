@@ -10,12 +10,18 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@better-auth/electron": "1.7.29",
     "@mochi/api-contracts": "0.1.0",
     "@mochi/db": "0.1.0",
     "@mochi/ui": "0.1.0",
+    "better-auth": "1.7.29",
     "next": "16.4.6",
+    "nodemailer": "10.6.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
-  "devDependencies": { "@tailwindcss/postcss": "4.3.5", "tailwindcss": "4.3.5" }
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
 }

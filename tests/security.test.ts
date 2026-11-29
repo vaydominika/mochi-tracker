@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolve } from "node:path";
-import { apiBaseUrl, isTrustedRenderer, rendererCsp, rendererFile } from "../apps/desktop/electron/security.cts";
+import { apiBaseUrl, isTrustedRenderer, parseAccountCommand, rendererCsp, rendererFile } from "../apps/desktop/electron/security.cts";
 import { assertLocalDevelopmentDatabase } from "../scripts/environment.mjs";
-import { healthResponseSchema } from "@mochi/api-contracts";
+import { desktopOAuthQuerySchema, healthResponseSchema } from "@mochi/api-contracts";
+import { googleProviderConfiguration } from "../apps/web/lib/auth-config";
 import { apiHeaders } from "../apps/web/lib/api-response";
 
 test("desktop IPC trusts only the exact renderer origin", () => {
@@ -15,6 +16,34 @@ test("desktop IPC trusts only the exact renderer origin", () => {
   assert.equal(isTrustedRenderer("http://127.0.0.1:5173.evil.example/", true), false);
   assert.equal(isTrustedRenderer("http://localhost:5173/", true), false);
   assert.equal(isTrustedRenderer("http://127.0.0.1:5173/", false), false);
+});
+
+test("desktop account commands cannot choose an owner, endpoint or oversized payload", () => {
+  assert.deepEqual(parseAccountCommand({ action: "profile", name: "Mochi" }), { action: "profile", name: "Mochi" });
+  const registration = { action: "sign-up", name: "Mochi", email: "test@example.test", password: "test-only-passphrase" };
+  assert.deepEqual(parseAccountCommand(registration), registration);
+  for (const payload of [null, [], {}, { action: "delete-user" }, { action: "get", userId: "another-user" }, { action: "profile", name: "Name", userId: "another-user" }, { action: "exchange", code: "a".repeat(2049) }, { action: "change-email", email: "test@example.test", url: "https://evil.example" }, { action: "change-password", currentPassword: "old" }, { ...registration, userId: "another-user" }, { ...registration, emailVerified: true }, { ...registration, password: "a".repeat(129) }, { action: "sign-in", email: "test@example.test" }, { action: "request-reset", email: "a".repeat(255) }]) {
+    assert.throws(() => parseAccountCommand(payload));
+  }
+});
+
+test("Google configuration requires both server credentials and disables direct ID-token sign-in", () => {
+  assert.equal(googleProviderConfiguration({}), undefined);
+  assert.equal(googleProviderConfiguration({ GOOGLE_CLIENT_ID: "test-only-client" }), undefined);
+  assert.equal(googleProviderConfiguration({ GOOGLE_CLIENT_ID: "test-only-client", GOOGLE_CLIENT_SECRET: " " }), undefined);
+  const google = googleProviderConfiguration({ GOOGLE_CLIENT_ID: "test-only-client", GOOGLE_CLIENT_SECRET: "test-only-secret" });
+  assert.equal(google?.disableIdTokenSignIn, true);
+  assert.equal(google?.accessType, "online");
+  assert.equal(google?.includeGrantedScopes, false);
+});
+
+test("desktop OAuth return parameters reject foreign clients and malformed PKCE values", () => {
+  const valid = { client_id: "mochi-desktop", state: "fixtureState12345", code_challenge: "a".repeat(43) };
+  assert.equal(desktopOAuthQuerySchema.safeParse(valid).success, true);
+  for (const value of [{}, { ...valid, client_id: "foreign-app" }, { ...valid, state: "bad/state" }, { ...valid, code_challenge: "short" }]) {
+    assert.equal(desktopOAuthQuerySchema.safeParse(value).success, false);
+  }
+  assert.throws(() => parseAccountCommand({ action: "start-google-sign-in", provider: "github", url: "https://evil.example" }));
 });
 
 test("renderer assets cannot traverse outside their bundle", () => {
