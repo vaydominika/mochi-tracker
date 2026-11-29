@@ -1,0 +1,61 @@
+{
+  "name": "mochi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24.12.0 <25",
+    "npm": ">=11 <12"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "concurrently --kill-others --names web,desktop \"npm:dev:web\" \"npm:dev:desktop\"",
+    "dev:web": "npm run dev --workspace @mochi/web",
+    "dev:desktop": "npm run dev --workspace @mochi/desktop",
+    "desktop:install": "install-electron",
+    "build": "npm run db:generate && npm run build --workspace @mochi/web && npm run build --workspace @mochi/desktop",
+    "start:web": "npm run start --workspace @mochi/web",
+    "start:desktop": "npm run start --workspace @mochi/desktop",
+    "db:up": "docker compose up --detach --wait db",
+    "db:down": "docker compose stop db",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate": "node scripts/database.mjs",
+    "db:check": "tsx scripts/check-database.ts",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "npm run db:generate && tsc --project tsconfig.tools.json && npm run typecheck --workspaces --if-present",
+    "test": "tsx --test tests/*.test.ts",
+    "test:web": "playwright test",
+    "test:desktop": "tsx scripts/smoke-desktop.ts",
+    "check": "npm run db:validate && npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.10.0",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "concurrently": "10.0.7",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "prisma": "7.10.1",
+    "playwright": "1.65.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  }
+}

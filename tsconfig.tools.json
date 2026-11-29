@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "allowJs": true, "allowImportingTsExtensions": true },
+  "include": ["scripts/**/*.ts", "tests/**/*.ts", "playwright.config.ts", "prisma.config.ts"]
+}

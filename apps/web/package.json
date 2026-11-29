@@ -1,0 +1,21 @@
+{
+  "name": "@mochi/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --import ../../scripts/load-environment.mjs ../../node_modules/next/dist/bin/next dev --hostname 0.0.0.0 --port 3000",
+    "build": "node --import ../../scripts/load-environment.mjs ../../node_modules/next/dist/bin/next build",
+    "start": "node --import ../../scripts/load-environment.mjs ../../node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mochi/api-contracts": "0.1.0",
+    "@mochi/db": "0.1.0",
+    "@mochi/ui": "0.1.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": { "@tailwindcss/postcss": "4.3.5", "tailwindcss": "4.3.5" }
+}

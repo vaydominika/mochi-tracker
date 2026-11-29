@@ -1,0 +1,8 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "new-york",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": { "config": "", "css": "src/styles.css", "baseColor": "neutral", "cssVariables": true },
+  "aliases": { "components": "@mochi/ui", "ui": "@mochi/ui", "utils": "@mochi/ui/lib/utils", "lib": "@mochi/ui/lib", "hooks": "@mochi/ui/hooks" }
+}

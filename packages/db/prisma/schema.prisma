@@ -1,0 +1,11 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// CORE-01 deliberately has no account/task models. Their schemas follow
+// the approved ownership/auth contracts in CORE-02 and later stories.

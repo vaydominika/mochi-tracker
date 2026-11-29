@@ -1,0 +1,21 @@
+name: mochi_dev
+services:
+  db:
+    image: postgres:18.1-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Run npm run setup first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run npm run setup first}
+      POSTGRES_DB: ${POSTGRES_DB:?Run npm run setup first}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - mochi_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    mem_limit: 512m
+    cpus: 1.0
+volumes:
+  mochi_postgres:

@@ -1,0 +1,50 @@
+name: foundation
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  web-and-database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.1-alpine
+        env:
+          POSTGRES_USER: mochi
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: mochi_dev
+        ports: ["54329:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mochi -d mochi_dev"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://mochi:disposable-ci-only@127.0.0.1:54329/mochi_dev
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run db:migrate
+      - run: npm run db:check
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:web
+  desktop:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run desktop:install
+      - run: npm run build
+      - run: npm run test:desktop
