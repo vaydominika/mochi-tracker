@@ -1,4 +1,4 @@
-name: foundation
+name: checks
 on:
   push:
   pull_request:
@@ -18,8 +18,16 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U mochi -d mochi_dev"
           --health-interval 5s --health-timeout 5s --health-retries 10
+      mail:
+        image: axllent/mailpit:v1.27
+        ports: ["1025:1025", "8025:8025"]
     env:
       DATABASE_URL: postgresql://mochi:disposable-ci-only@127.0.0.1:54329/mochi_dev
+      BETTER_AUTH_SECRET: disposable-ci-only-auth-secret-minimum-32-characters
+      BETTER_AUTH_URL: http://127.0.0.1:3000
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: 1025
+      SMTP_FROM: Mochi <hello@mochi.test>
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v7

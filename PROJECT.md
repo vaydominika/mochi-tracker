@@ -2,7 +2,7 @@
 
 > Life happens. Mochi remembers.
 
-Version: 0.3 | CORE-01 foundation initialized on 2026-11-29; subsequent stories remain planning-only
+Version: 0.4 | CORE-01 foundation and CORE-02 accounts implemented locally on 2026-11-29; later stories require authorization
 
 ## Vision
 
@@ -15,6 +15,8 @@ Mochi is a personal life management application that reduces the mental load of 
 - Responsive web application; installable mobile PWA is sufficient (no native mobile app required).
 - Desktop clients for Windows and macOS, built with Electron (DEC-29).
 - Registration and separate accounts are required, even for the expected initial audience of about two people; each account's private information must be isolated. Public self-registration remains supported.
+- CORE-02 uses Better Auth with Prisma/PostgreSQL, email verification and recovery, local Mailpit and configurable SMTP (DEC-13/37). Electron supports registration and email/password sign-in directly in the app, with browser sign-in optional (DEC-38). Public release readiness and the production email provider remain open.
+- Google sign-in replaces the generic browser sign-in option (DEC-39); it uses the same account service and keeps email/password available. Google Cloud client credentials and real consent must be configured/validated separately; no automatic account merging.
 - Self-hosted deployment on a VPS using Coolify.
 - Mochi mascot is optional and can be turned off.
 - Core requested capabilities: daily/weekly/monthly tasks, configurable recurring tasks including multiple times a day, synchronization with the calendars used in the default Windows and iPhone/MacBook calendar apps, desktop sticky notes with checkable tasks, phone and desktop notifications. The underlying calendar account providers remain unverified (DEC-09/18).
@@ -28,7 +30,7 @@ Mochi is a personal life management application that reduces the mental load of 
 - The same task status appears on connected devices; a smart sticky is a view of the same occurrence, not a copied task.
 - Calendar connections are optional, independently configurable and never silently export private tasks.
 - Users can control reminder times, devices and appearance.
-- Develop Electron from the first usable milestone alongside a responsive website for phone access (DEC-14). The website/backend must remain accessible independently of the desktop app. The foundation stack and CORE-01 are approved (DEC-20/36); subsequent story scope remains proposed. See the roadmap and README for current implementation status.
+- Develop Electron from the first usable milestone alongside a responsive website for phone access (DEC-14). The website/backend must remain accessible independently of the desktop app. The foundation stack, CORE-01 and CORE-02 are approved (DEC-20/36/37); subsequent story scope remains proposed. See the roadmap and README for current implementation status.
 - Initial stickies use ordinary windows with optional always-on-top (DEC-32). Closing the main desktop window keeps Mochi in the tray/menu bar; explicit Quit exits it. Desktop reminders initially require Mochi to be running (DEC-33).
 - External calendars begin with read-only event synchronization; introduce two-way editing later. Export Mochi tasks only through explicit opt-in (DEC-19).
 - Shared households, collaboration, native mobile clients, subscriptions and public profiles are outside the proposed v1.0 scope. No business model has been chosen.

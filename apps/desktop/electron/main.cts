@@ -3,14 +3,27 @@ import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { DesktopRuntime } from "@mochi/api-contracts/desktop";
-import { apiBaseUrl, DEVELOPMENT_RENDERER, isTrustedRenderer, rendererCsp, rendererFile } from "./security.cjs";
+import { apiBaseUrl, DEVELOPMENT_RENDERER, isTrustedRenderer, parseAccountCommand, rendererCsp, rendererFile } from "./security.cjs";
+import { AUTH_CHANNEL, createDesktopAccounts } from "./accounts.cjs";
 
-protocol.registerSchemesAsPrivileged([{ scheme: "mochi", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+app.setName("Mochi");
+if (process.env.MOCHI_SMOKE_TEST === "1" && process.env.MOCHI_SMOKE_USER_DATA) { app.setPath("userData", process.env.MOCHI_SMOKE_USER_DATA); }
 
+// Protocol callbacks launch a second process on Windows. Claim the instance
+// before any SDK/window setup so that process can only notify the first and exit.
+const primaryInstance = app.requestSingleInstanceLock();
 const development = process.env.MOCHI_DESKTOP_DEV === "1" && !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
+const accounts = primaryInstance ? createDesktopAccounts() : null;
+if (accounts) {
+  protocol.registerSchemesAsPrivileged([{ scheme: "mochi", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+  // Keep our own CSP and sender-validated IPC; use the vendor PKCE/deep-link flow.
+  accounts.sdk.setupMain({ scheme: process.env.MOCHI_SMOKE_TEST !== "1", csp: false, bridges: false, getWindow: () => mainWindow });
+}
 
 async function openWindow(): Promise<void> {
+  const desktopAccounts = accounts;
+  if (!desktopAccounts) { return; }
   const serverOrigin = apiBaseUrl(process.env.MOCHI_API_URL, app.isPackaged);
   const policy = rendererCsp(serverOrigin, development);
   const rendererRoot = resolve(__dirname, "../renderer");
@@ -51,6 +64,17 @@ async function openWindow(): Promise<void> {
     }
     return runtime;
   });
+  ipcMain.handle("mochi:account", async (event, ...args: unknown[]) => {
+    if (args.length !== 1 || !event.senderFrame || event.senderFrame !== event.sender.mainFrame || !isTrustedRenderer(event.senderFrame.url, development)) {
+      return { ok: false, message: "Unauthorized account request." };
+    }
+    try {
+      const command = parseAccountCommand(args[0]);
+      const result = await desktopAccounts.execute(command);
+      if (command.action === "sign-out") { mainWindow?.webContents.send(`${AUTH_CHANNEL}:account-changed`); }
+      return result;
+    } catch { return { ok: false, message: "Invalid account request." }; }
+  });
 
   mainWindow = new BrowserWindow({
     title: "Mochi",
@@ -80,10 +104,13 @@ async function openWindow(): Promise<void> {
   await mainWindow.loadURL(development ? DEVELOPMENT_RENDERER : "mochi://app/");
 }
 
-app.whenReady().then(openWindow).catch(() => {
-  dialog.showErrorBox("Mochi couldn’t open", "Check the app configuration and try again.");
+if (primaryInstance) {
+  app.whenReady().then(openWindow).catch(() => {
+    dialog.showErrorBox("Mochi couldn’t open", "Check the app configuration and try again.");
+    app.quit();
+  });
+  app.on("window-all-closed", () => { app.quit(); });
+} else {
   app.quit();
-});
-
-app.on("window-all-closed", () => { app.quit(); });
+}
 // Tray lifecycle is implemented in DESK-01; CORE-01 is the secure application shell.

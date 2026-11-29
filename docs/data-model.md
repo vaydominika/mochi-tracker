@@ -1,10 +1,23 @@
 # Logical data model
 
-Status: proposed; not executable Prisma schema. Exact column types, migrations, auth-library models and retention rules follow approved architecture and recurrence semantics.
+Status: the account subset is implemented in Prisma for CORE-02. Remaining domain entities and retention rules are proposed; the logical tables below are not a migration-ready schema.
 
-CORE-01 note: `packages/db/prisma/schema.prisma` and a non-destructive baseline migration now exist. They configure PostgreSQL and generate a query-capable client without account/task models. The logical entities below remain unimplemented proposals; baseline migration success does not validate their constraints or user isolation.
+CORE-01 established an empty PostgreSQL baseline. Additive migration `20261129000200_accounts` implements Better Auth's `User`, `Session`, `Account`, `Verification` and `RateLimit`, plus Mochi's `AuthEmailLink` one-use receipt. It does not modify the baseline or create task/domain tables. See [account verification](core-02-verification.md).
 
-## Accounts and ownership
+## Implemented account schema
+
+| Model | Invariants |
+|---|---|
+| User | String ID; normalized unique email; library `name` and boolean `emailVerified` (the logical displayName/verifiedAt concepts below are not literal columns) |
+| Account | Library credential identity; unique provider/account pair, owning user FK; library password hash, never a raw password; Google uses the existing OAuth columns with Better Auth token encryption (DEC-39); calendar credentials remain unimplemented |
+| Session | Unique library session token, expiry, indexed owner FK; library revocation deletes sessions; no separate revokedAt column |
+| Verification | Library reset and Electron exchange values with identifier/expiry indexes; sensitive server-only data |
+| RateLimit | Unique key, count and BigInt millisecond timestamp; database-backed library auth throttling |
+| AuthEmailLink | SHA-256 digest only, owner FK, expiry and nullable usedAt; conditional atomic claim prevents email-token replay |
+
+Session, Account and AuthEmailLink reference User with cascading FKs. Account deletion is not exposed or implemented as a lifecycle feature; future deletion must also reconcile library verification values, jobs and integrations. No raw auth token or hash is returned by the versioned profile API. Email normalization occurs at the server entry point and library boundary; direct database writes must preserve it. Additional private entities must carry their own owner constraints and negative two-user tests. Receipt expiry/retention cleanup remains operations scope.
+
+## Proposed domain accounts and ownership
 
 | Entity | Key fields / intent |
 |---|---|
@@ -14,7 +27,7 @@ CORE-01 note: `packages/db/prisma/schema.prisma` and a non-destructive baseline 
 | Device | id, userId, platform, label, lastSeenAt, notification preferences |
 | PushSubscription | id, userId, deviceId, endpoint/token and required keys, state, lastAttemptAt |
 
-Auth credentials and tokens managed by selected library; never store raw passwords. Push endpoints and keys are sensitive. All private domain tables use owner-scoped queries; enforce ownership on cross-table references using composite keys/FKs where practical.
+Auth credentials and tokens are managed by Better Auth; never store raw passwords. Push endpoints and keys are sensitive. All future private domain tables must use owner-scoped queries; enforce ownership on cross-table references using composite keys/FKs where practical.
 
 ## Tasks and recurrence
 
@@ -75,4 +88,4 @@ Durable Job/Outbox: id, ownerId, kind, dedupKey, runAt, leaseUntil, attempts, st
 
 ## Index and validation checklist
 
-Index owner + status + due date, owner + calendar date range, owner + task/history, due jobs + state, provider IDs + connection/calendar, session expiry, and all FKs used in queries. Enforce valid ranges, positive intervals, mutually exclusive reminder targets, unique owner relationships and optimistic versions. Use database constraints where feasible and server validation for domain rules. Test cross-owner references, concurrent completion, repeated generation, tombstone reconciliation, backup restore and account deletion. No final schema or migrations produced in this planning package.
+Index owner + status + due date, owner + calendar date range, owner + task/history, due jobs + state, provider IDs + connection/calendar, session expiry, and all FKs used in queries. Enforce valid ranges, positive intervals, mutually exclusive reminder targets, unique owner relationships and optimistic versions. Use database constraints where feasible and server validation for domain rules. Test cross-owner references, concurrent completion, repeated generation, tombstone reconciliation, backup restore and account deletion. Only the CORE-02 account subset currently has an executable schema/migration.

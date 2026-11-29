@@ -1,6 +1,10 @@
 # Platform integrations and feasibility
 
-Status: confirmed initial behavior in DEC-19/32/33; remaining contracts and test plans are proposed, not verified compatibility (DEC-18/21–23). No provider credentials, registered apps, real-device tests or API calls have been performed. Check current official documentation and terms during each spike. External accounts are optional; the core application must work without them.
+Status: confirmed initial behavior in DEC-19/32/33; remaining contracts and test plans are proposed, not verified compatibility (DEC-18/21–23). No external calendar credentials, registered provider apps, real-device calendar tests or calendar API calls have been performed. CORE-02's local account SMTP and Electron auth integration are recorded separately below. Check current official documentation and terms during each spike. External calendar accounts are optional; the core application must work without them.
+
+## Account email and desktop sign-in (implemented CORE-02)
+
+Better Auth uses the Prisma/PostgreSQL account store. Nodemailer delivers verification/recovery messages through configurable SMTP; local Docker Mailpit captures them at `http://127.0.0.1:8025` without sending real mail. Production mail-provider selection, sender/domain setup and delivery/retry operations remain open. Electron registration and email/password sign-in use the main-process SDK directly (DEC-38), with web-based email confirmation/reset links. Google replaces the generic browser login (DEC-39), using server-side OAuth and a PKCE desktop handoff; troubleshooting code entry is shown after initiation. Both flows store desktop session strings with OS encryption. Local Windows automation verifies account exchange/storage/logout; real Google consent/provider exchange, packaged OS protocol registration, macOS and real SMTP delivery remain unverified. See [CORE-02 evidence](core-02-verification.md) and [Google configuration](google-sign-in.md). Google identity does not authorise Google Calendar access.
 
 ## Calendar connection model
 

@@ -10,6 +10,33 @@ export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
 export type { DesktopRuntime, DesktopBridge } from "./desktop";
 
+export const accountUserSchema = z.object({ id: z.string(), name: z.string(), email: z.email(), emailVerified: z.boolean() });
+export const profileUpdateSchema = z.object({ name: z.string().trim().min(1).max(80) }).strict();
+export const emailVerificationSchema = z.object({ token: z.string().min(1).max(4096) }).strict();
+export const signInProvidersSchema = z.object({ google: z.boolean(), authOrigin: z.url() }).strict();
+export const desktopOAuthQuerySchema = z.object({
+  client_id: z.literal("mochi-desktop"),
+  state: z.string().min(16).max(256).regex(/^[A-Za-z0-9_-]+$/),
+  code_challenge: z.string().length(43).regex(/^[A-Za-z0-9_-]+$/),
+});
+export type AccountUser = z.infer<typeof accountUserSchema>;
+export interface AccountClient {
+  getAccount: () => Promise<AccountUser | null>;
+  signIn: (input: { email: string; password: string }) => Promise<void>;
+  signUp: (input: { name: string; email: string; password: string }) => Promise<void>;
+  signOut: () => Promise<void>;
+  resendVerification: (email: string) => Promise<void>;
+  requestReset: (email: string) => Promise<void>;
+  resetPassword: (token: string, newPassword: string) => Promise<void>;
+  verifyEmail: (token: string) => Promise<void>;
+  updateProfile: (name: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  changeEmail: (newEmail: string) => Promise<void>;
+  startGoogleSignIn?: () => Promise<void>;
+  submitCode?: (code: string) => Promise<void>;
+  onAccountChange?: (callback: () => void) => () => void;
+}
+
 export async function checkServer(apiBaseUrl: string, signal?: AbortSignal): Promise<HealthResponse> {
   const response = await fetch(`${apiBaseUrl}/api/v1/health`, {
     cache: "no-store",

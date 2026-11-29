@@ -17,6 +17,7 @@ Status vocabulary: **Confirmed** = explicitly chosen by the user or directly req
 | DEC-09 | Synchronize calendars used in the default Windows and iPhone/MacBook calendar apps | User clarified target apps on 2026-11-29; underlying account providers remain unverified |
 | DEC-10 | Desktop sticky notes with checkable tasks | Original request |
 | DEC-11 | Phone and desktop push/reminders | Original request; platform guarantees subject to feasibility |
+| DEC-13 | Better Auth with Prisma/PostgreSQL; verified email/password accounts, local Mailpit and configurable SMTP | User explicitly approved this approach for CORE-02 on 2026-11-29; production mail provider remains open |
 | DEC-14 | Electron from the first usable milestone alongside a phone-accessible website | User selected Electron from the outset on 2026-11-29 instead of web-first delivery; detailed backlog and remaining stack still need approval |
 | DEC-16 | Keep overdue by default; offer automatic skip for daily routines; defer automatic carry-forward | User approved this missed-task policy on 2026-11-29 |
 | DEC-19 | Read-only external event synchronization first, two-way editing later; task export only by explicit opt-in | User approved this integration sequence on 2026-11-29; exact conflict/export lifecycle rules remain open |
@@ -28,6 +29,9 @@ Status vocabulary: **Confirmed** = explicitly chosen by the user or directly req
 | DEC-34 | Flexible weekly/monthly tasks alongside fixed dates; completion satisfies that period only | User approved this recurrence behavior on 2026-11-29 |
 | DEC-35 | Timed tasks become overdue after their due time; all-day tasks become overdue at the end of their local due day | User explicitly clarified on 2026-11-29; replaces the earlier DEC-31 interpretation |
 | DEC-36 | Implement CORE-01 only: Electron + shared responsive UI, API, local database, secure desktop boundaries and development/build checks | User explicitly instructed “Initialise CORE-01 with the proposed stack” on 2026-11-29; no authorization for subsequent feature stories, deployment or external provider operations |
+| DEC-37 | Implement CORE-02: registration, verification, login/logout, recovery, profile/email/password changes and account isolation | User explicitly requested continuation after the initial commit/push; initial desktop entry used browser PKCE and OS-encrypted sessions; DEC-38 adds in-app registration/sign-in; later stories and deployment remain outside scope |
+| DEC-38 | Registration and email/password sign-in inside Electron; browser sign-in optional | User requested registration in the app itself on 2026-11-29; reuse the existing auth service, verification rules and OS-encrypted sessions; email confirmation/reset links remain web-based |
+| DEC-39 | Google sign-in replaces the generic desktop browser sign-in option; keep email/password | User explicitly requested Google login on 2026-11-29 and will add the Google Cloud web client credentials to local .env; no automatic merging of existing accounts or calendar access |
 
 ## Superseded decisions
 
@@ -40,7 +44,6 @@ Status vocabulary: **Confirmed** = explicitly chosen by the user or directly req
 | ID | Status | Candidate / question | Blocks |
 |---|---|---|---|
 | DEC-12 | Proposed | Private per-user workspace; no collaboration in v1.0 | Authorization model |
-| DEC-13 | Proposed | Email/password, verified email and reset via maintained auth library; select library and transactional email provider | Account implementation |
 | DEC-15 | Proposed | Approve remaining fixed/completion-based and scheduled/count-only slot semantics; flexible weekly/monthly behavior confirmed separately in DEC-34 | Remaining recurrence semantics |
 | DEC-17 | Proposed | Clamp short months, explicit leap/DST/timezone policy in recurrence spec | Scheduler |
 | DEC-18 | Open | Identify the account provider(s) used in the default Windows and iPhone/MacBook calendar apps; neither Microsoft nor iCloud is confirmed by the app names | Calendar adapter selection and spike |
@@ -65,6 +68,12 @@ Status vocabulary: **Confirmed** = explicitly chosen by the user or directly req
 - 2026-11-29 — DEC-35 replaces DEC-31: The user clarified that a task with a specific due time becomes overdue after that time, while an all-day task becomes overdue when its local due day ends. At the exact timed due instant it is due; once that instant has passed it is overdue. All-day overdue begins at the next local midnight. Keep-overdue and optional skip policies remain unchanged; becoming overdue alone does not skip an occurrence. Affects PROJECT.md, requirements.md (AC-24), recurrence.md, data-model.md and design-system.md. No migration impact because no application/schema exists.
 
 The user approved DEC-20/36 on 2026-11-29, following Electron's earlier selection instead of Tauri. Implemented npm workspaces for web, desktop, shared UI/contracts and server-only database access. Vite builds the bundled React desktop renderer; it does not replace the selected Next.js website/API. The local migration establishes an empty PostgreSQL baseline without account/task tables. See [CORE-01 evidence](core-01-verification.md). Affected files: PROJECT.md, README.md, architecture.md, data-model.md, roadmap.md, manifests, application/config/test files. Later account/recurrence/integration choices remain open; no production migration or deployment approved.
+
+2026-11-29 — DEC-13/37: the user authorized CORE-02 and selected Better Auth with the existing Prisma/PostgreSQL stack, a local email inbox and configurable SMTP. Added library account/session/verification/rate-limit models plus hashed one-use email receipts in additive migration `20261129000200_accounts`; the existing baseline remains unchanged. Implemented web and Electron account flows and owner-derived profile access. Alternatives were leaving the auth-library choice open or building custom auth; custom cryptography was excluded by the engineering rules. Affects AUTH-01–06/13/16, SYS-01, README, architecture, data model, roadmap, source/config/tests and [CORE-02 evidence](core-02-verification.md). The two-user account API is tested; isolation for future tasks/calendars/jobs remains an acceptance obligation when those entities exist. No production migration, public release, real SMTP provider, commit or push is authorized by this approval.
+
+2026-11-29 — DEC-38: following the user's request to register inside the app, Electron now reuses the shared registration/sign-in forms through explicit bounded main-process IPC commands. Verification, resend, recovery and rate limits use the existing Better Auth server; the optional browser PKCE route remains available. This replaces the browser-only desktop entry described in the original CORE-02 implementation. Affects AUTH-01–04, shared UI/contracts, Electron account adapter/validation, verification tests and account documentation. No dependency, schema/migration, provider or deployment change is required.
+
+2026-11-29 — DEC-39: the user requested Google login in place of the generic browser disclosure. Implemented a shared Google button, server-only provider configuration, restricted Google callback/initiation routes, canonical-origin return handling and Electron PKCE browser handoff. Existing email/password flows remain; account linking stays disabled. Reuses the Account schema, with library-encrypted provider tokens; no schema/migration or new dependency. Applies to AUTH-10 and related identity/isolation checks. The user will supply credentials locally; real consent/provider exchange and deployment are not claimed. See [Google setup](google-sign-in.md).
 
 ## Recording an approval
 

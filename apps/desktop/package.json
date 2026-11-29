@@ -11,6 +11,19 @@
     "start": "node ../../scripts/launch-electron.mjs",
     "typecheck": "tsc --noEmit && tsc --project tsconfig.main.json --noEmit"
   },
-  "dependencies": { "@mochi/api-contracts": "0.1.0", "@mochi/ui": "0.1.0", "react": "19.3.1", "react-dom": "19.3.1" },
-  "devDependencies": { "@tailwindcss/postcss": "4.3.5", "@vitejs/plugin-react": "6.3.0", "electron": "45.5.0", "tailwindcss": "4.3.5", "vite": "8.4.0" }
+  "dependencies": {
+    "@better-auth/electron": "1.7.29",
+    "@mochi/api-contracts": "0.1.0",
+    "@mochi/ui": "0.1.0",
+    "better-auth": "1.7.29",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@vitejs/plugin-react": "6.3.0",
+    "electron": "45.5.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.0"
+  }
 }

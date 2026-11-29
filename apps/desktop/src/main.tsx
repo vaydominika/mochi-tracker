@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { FoundationScreen } from "@mochi/ui";
+import { AccountApplication } from "@mochi/ui";
+import { desktopAccountClient } from "./account-client";
 import type { DesktopRuntime } from "@mochi/api-contracts";
 import "@mochi/ui/styles.css";
 
@@ -16,7 +17,7 @@ function DesktopApp() {
   if (!runtime) {
     return <main className="day-view"><p role="status">Opening your space…</p></main>;
   }
-  return <FoundationScreen apiBaseUrl={runtime.apiBaseUrl} />;
+  return <AccountApplication client={desktopAccountClient} apiBaseUrl={runtime.apiBaseUrl} />;
 }
 
 const root = document.getElementById("root");

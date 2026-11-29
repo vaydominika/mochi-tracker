@@ -5,6 +5,8 @@ const config: NextConfig = {
   transpilePackages: ["@mochi/ui", "@mochi/api-contracts", "@mochi/db"],
   serverExternalPackages: ["pg", "@prisma/adapter-pg"],
   allowedDevOrigins: ["127.0.0.1", "localhost"],
+  // Google returns a one-use authorization code in this query string.
+  logging: { incomingRequests: { ignore: [/\/api\/auth\/callback\/google(?:\?|$)/] } },
   async headers() {
     return [{
       source: "/:path*",
