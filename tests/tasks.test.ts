@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { taskDraftSchema, taskCommandSchema, type TaskDraft } from "@mochi/api-contracts";
+import { taskDue } from "../apps/web/lib/task-due";
+import { parseAccountCommand } from "../apps/desktop/electron/security.cts";
+
+const draft: TaskDraft = { title: "A small task", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null };
+test("task contracts reject owner injection, invalid calendar dates and inconsistent due intent", () => {
+  assert.equal(taskDraftSchema.safeParse(draft).success, true);
+  for (const value of [{ ...draft, userId: "forged" }, { ...draft, title: "  " }, { ...draft, title: "x".repeat(201) }, { ...draft, dueDate: "2026-02-30", timezone: "UTC" }, { ...draft, dueTime: "12:00" }, { ...draft, dueDate: "2026-01-01" }, { ...draft, notes: "x".repeat(4001) }]) { assert.equal(taskDraftSchema.safeParse(value).success, false); }
+  assert.equal(taskCommandSchema.safeParse({ kind: "delete-task", id: randomUUID(), version: 0 }).success, false);
+});
+test("one-off due dates preserve all-day intent and reject missing/repeated local times", () => {
+  assert.deepEqual(taskDue(draft), { dueDate: null, dueTime: null, timezone: null, dueAt: null });
+  const allDay = taskDue({ ...draft, dueDate: "2026-03-29", timezone: "Europe/Budapest" });
+  assert.equal(allDay.dueDate?.toISOString().slice(0, 10), "2026-03-29"); assert.equal(allDay.dueAt, null);
+  assert.equal(taskDue({ ...draft, dueDate: "2026-03-29", dueTime: "03:30", timezone: "Europe/Budapest" }).dueAt?.toISOString(), "2026-03-29T01:30:00.000Z");
+  for (const [dueDate, dueTime] of [["2026-03-29", "02:30"], ["2026-10-25", "02:30"]]) {
+    assert.throws(() => taskDue({ ...draft, dueDate: dueDate!, dueTime: dueTime!, timezone: "Europe/Budapest" }));
+  }
+  assert.throws(() => taskDue({ ...draft, dueDate: "2011-12-30", timezone: "Pacific/Apia" }));
+});
+test("task IPC commands are bounded, fixed-purpose and cannot inject owners", () => {
+  const command = { kind: "create-task", commandId: randomUUID(), draft };
+  assert.deepEqual(parseAccountCommand({ action: "tasks", command }), { action: "tasks", command });
+  for (const value of [{ action: "tasks", url: "https://evil.test", command }, { action: "tasks", command: { ...command, userId: "forged" } }, { action: "tasks", command: { ...command, draft: { ...draft, userId: "forged" } } }, { action: "tasks", command: { kind: "fetch", url: "https://evil.test" } }, { action: "tasks", command: { ...command, draft: { ...draft, notes: "x".repeat(25000) } } }]) { assert.throws(() => parseAccountCommand(value)); }
+});

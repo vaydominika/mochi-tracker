@@ -1,6 +1,6 @@
 # Logical data model
 
-Status: the account subset is implemented in Prisma for CORE-02. Remaining domain entities and retention rules are proposed; the logical tables below are not a migration-ready schema.
+Status: account, preference and one-off task subsets are implemented in Prisma for CORE-02–04. Remaining recurrence/integration entities and retention rules are proposed; the logical tables below are not a migration-ready schema.
 
 CORE-01 established an empty PostgreSQL baseline. Additive migration `20261129000200_accounts` implements Better Auth's `User`, `Session`, `Account`, `Verification` and `RateLimit`, plus Mochi's `AuthEmailLink` one-use receipt. It does not modify the baseline or create task/domain tables. See [account verification](core-02-verification.md).
 
@@ -14,15 +14,35 @@ CORE-01 established an empty PostgreSQL baseline. Additive migration `2026112900
 | Verification | Library reset and Electron exchange values with identifier/expiry indexes; sensitive server-only data |
 | RateLimit | Unique key, count and BigInt millisecond timestamp; database-backed library auth throttling |
 | AuthEmailLink | SHA-256 digest only, owner FK, expiry and nullable usedAt; conditional atomic claim prevents email-token replay |
+| UserSettings | CORE-03: owner `userId` is the PK and cascading User FK; timezone, weekStart (0=Sunday/1=Monday), dateFormat, onboardingCompletedAt and updatedAt; no row until first save/skip |
+
+Additive migration `20261129000300_settings` creates only `UserSettings`; existing account rows and migrations are preserved. Named timezones are validated/canonicalized with Intl at the server boundary. SQL checks constrain week start, date format and timezone length. GET does not create a row. PUT validates the complete preference set and atomically upserts only the verified session owner; repeated saves preserve the initial completion timestamp. Responses omit owner IDs/internal update timestamps. Failed saves do not complete setup. Concurrent full saves use last-write-wins; live updates/conflict UI remain SYNC-01 scope. Changing settings does not rewrite historical records or implement recurrence policy.
 
 Session, Account and AuthEmailLink reference User with cascading FKs. Account deletion is not exposed or implemented as a lifecycle feature; future deletion must also reconcile library verification values, jobs and integrations. No raw auth token or hash is returned by the versioned profile API. Email normalization occurs at the server entry point and library boundary; direct database writes must preserve it. Additional private entities must carry their own owner constraints and negative two-user tests. Receipt expiry/retention cleanup remains operations scope.
+
+## Implemented one-off tasks (CORE-04)
+
+Additive migration `20261129000400_tasks` implements:
+
+| Model | Invariants |
+|---|---|
+| Category | Owner FK, UUID id, bounded name, palette colour/icon, optimistic version; `(id,userId)` unique |
+| Task | Owner FK, title, notes, priority and derived priorityRank, optional category, version, archivedAt, createdAt/updatedAt; `(id,userId)` unique |
+| TaskOccurrence | Composite `(taskId,userId)` owner FK with cascade; unique `(taskId,nominalKey)`; one `once` occurrence per current one-off task, including undated tasks; current status is pending only |
+| TaskCommandReceipt | Owner/command UUID composite PK, action kind, input digest and resource ID; transactionally prevents duplicate task/category creation |
+
+Task/category references use a composite `(categoryId,userId)` FK, so supplying another user's category cannot create a cross-owner relation even through a direct SQL write. Application queries independently derive the owner from the verified session. Category deletion is not exposed; its FK is restrictive. Future account lifecycle deletion must remove tasks before categories, as well as reconciling verification/jobs/integrations.
+
+`dueDate` is a PostgreSQL DATE represented to clients as YYYY-MM-DD; its ORM UTC Date encoding is not the due instant. `dueTime` is optional local HH:mm, timezone is a named zone, and only timed occurrences have dueAt. Undated occurrences have all scheduling fields null. SQL checks enforce valid combinations, positive versions, bounded text and supported colour/icon/priority values. The server uses Temporal to resolve unambiguous timed intent and rejects clock gaps/repeats or an entirely nonexistent local date. All-day tasks remain date-only. No overdue status, recurrence revision or completion event is implemented yet.
+
+Edits update the task and pending one-off occurrence atomically, preserving occurrence ID. Archive/restore changes visibility without deleting either. Stale writes return a conflict before changing data. Owner-row mutation locks serialize receipt claims and resource-limit checks. Permanent deletion, explicitly approved in DEC-41, physically removes the task and cascades its occurrence/history; shared category definitions remain. The matching creation receipt is reduced to a content-free tombstone: resourceId is null and digest is replaced with `deleted`, preventing late retries from recreating deleted content. Receipt cleanup/retention remains operations work; no receipt endpoint exposes it.
 
 ## Proposed domain accounts and ownership
 
 | Entity | Key fields / intent |
 |---|---|
 | User | id, normalized email (unique), displayName, verifiedAt, lifecycle state, createdAt |
-| UserSettings | userId unique, timezone, weekStart, dateFormat, theme, mascotEnabled, notification defaults |
+| UserSettings extensions | Theme, mascotEnabled and notification defaults remain later scope; CORE-03's timezone/week/date preferences are implemented above |
 | AuthSession | provider/library session ID, userId, expiry, revokedAt |
 | Device | id, userId, platform, label, lastSeenAt, notification preferences |
 | PushSubscription | id, userId, deviceId, endpoint/token and required keys, state, lastAttemptAt |

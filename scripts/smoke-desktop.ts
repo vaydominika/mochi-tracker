@@ -8,6 +8,8 @@ import { loadLocalEnvironment, workspaceRoot } from "./environment.mjs";
 import { accountTestEnvironment, prepareAccountTestDatabase } from "./testing.mjs";
 import { accountRequest, emailLink, fixtureEmail, fixturePassword, verifiedAccount, verify, testDatabase } from "../tests/e2e/account-fixtures";
 import type { DesktopBridge } from "@mochi/api-contracts/desktop";
+import { choosePreference, openPreferences } from "../tests/e2e/preference-controls";
+import { defaultTaskQuery } from "@mochi/api-contracts";
 
 declare global { interface Window { mochi: DesktopBridge } }
 
@@ -111,13 +113,40 @@ try {
       await expect(page.getByRole("status")).toContainText("an email is on its way");
       await verify(verification, directEmail);
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Make this space yours", exact: true })).toBeVisible();
+      await choosePreference(page, "Timezone", "Europe/Budapest");
+      await choosePreference(page, "Week starts on", "0");
+      await choosePreference(page, "Date format", "YYYY-MM-DD");
+      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
       await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
+      const directSettings = await page.evaluate(() => window.mochi.account({ action: "get-settings" }));
+      assert.ok(directSettings.ok && directSettings.settings?.timezone === "Europe/Budapest" && directSettings.settings.weekStart === 0, "Desktop onboarding must persist owned preferences.");
+      await page.getByRole("button", { name: "Tasks", exact: true }).click();
+      await page.getByRole("button", { name: "Add task", exact: true }).click();
+      await page.getByLabel("Task title", { exact: true }).fill("Desktop task");
+      await page.getByLabel("Due date", { exact: true }).fill("2026-12-15");
+      await page.getByLabel("Due time", { exact: true }).fill("09:00");
+      await choosePreference(page, "Priority", "High");
+      await page.getByRole("dialog").getByRole("button", { name: "Add task", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Edit task Desktop task", exact: true })).toBeVisible();
+      const taskList = await page.evaluate((query) => window.mochi.account({ action: "tasks", command: { kind: "list-tasks", query } }), defaultTaskQuery);
+      assert.ok(taskList.ok && taskList.taskResult?.kind === "tasks" && taskList.taskResult.tasks.length === 1, "Tasks must be available through bounded native IPC.");
+      await page.screenshot({ path: fileURLToPath(new URL("tasks.png", results)) });
+      assert.equal((await page.evaluate(() => window.mochi.account({ action: "save-settings", preferences: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY", userId: "forged" } } as never))).ok, false);
+      await openPreferences(page);
+      await expect(page.getByLabel("Date format", { exact: true })).toHaveText("YYYY-MM-DD");
+      await page.getByLabel("Date format", { exact: true }).click();
+      await expect(page.getByRole("option", { name: "YYYY-MM-DD", exact: true })).toBeVisible();
+      await page.screenshot({ path: fileURLToPath(new URL("dropdown.png", results)), animations: "disabled" });
+      await page.keyboard.press("Escape");
+      await page.screenshot({ path: fileURLToPath(new URL("preferences.png", results)) });
+      const layout = await page.evaluate(() => ({ height: window.innerHeight, width: window.innerWidth, contentHeight: document.documentElement.scrollHeight, contentWidth: document.documentElement.scrollWidth }));
+      assert.ok(layout.contentHeight <= layout.height && layout.contentWidth <= layout.width, `Preferences must fit the ordinary desktop window: ${JSON.stringify(layout)}`);
       const direct = await page.evaluate(() => window.mochi.account({ action: "get" }));
       assert.ok(direct.ok && direct.user?.email === directEmail, "Direct desktop login must belong to the verified account.");
       assert.deepEqual(Object.keys(direct).sort(), ["ok", "user"]);
       const opened = await application.evaluate(() => (globalThis as typeof globalThis & { smokeAuthURL?: string }).smokeAuthURL);
       assert.equal(opened, undefined, "Registration and email/password login must not open a browser.");
-      await page.getByRole("button", { name: /Your account/ }).click();
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Forgot your password?", exact: true }).click();
@@ -150,6 +179,12 @@ try {
       assert.equal(result.ok, true, "The main process should redeem the code.");
       assert.ok(result.ok && result.user?.id === account.id, "Desktop profile must belong to the verified browser user.");
       assert.deepEqual(Object.keys(result).sort(), ["ok", "user"]);
+      await expect(page.getByRole("heading", { name: "Make this space yours", exact: true })).toBeVisible();
+      const freshSettings = await page.evaluate(() => window.mochi.account({ action: "get-settings" }));
+      assert.ok(freshSettings.ok && freshSettings.settings === null, "Switching account must not reuse the previous user's preferences.");
+      const otherTasks = await page.evaluate((query) => window.mochi.account({ action: "tasks", command: { kind: "list-tasks", query } }), defaultTaskQuery);
+      assert.ok(otherTasks.ok && otherTasks.taskResult?.kind === "tasks" && otherTasks.taskResult.tasks.length === 0, "Switching accounts must clear the previous owner's task view.");
+      await page.getByRole("button", { name: "Skip setup", exact: true }).click();
       await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
       await expect(page.getByRole("status")).toHaveText("Connected");
       assert.equal((await page.evaluate((code) => window.mochi.account({ action: "exchange", code }), code)).ok, false, "Codes cannot be replayed.");
@@ -164,7 +199,10 @@ try {
       await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
       const restored = await page.evaluate(() => window.mochi.account({ action: "get" }));
       assert.ok(restored.ok && restored.user?.id === account.id, "A restart must restore only the encrypted owning session.");
-      await page.getByRole("button", { name: /Your account/ }).click();
+      const browserSettings = await (await account.context.get("/api/v1/settings")).json() as { settings: { timezone: string; weekStart: number; dateFormat: string } };
+      const restoredSettings = await page.evaluate(() => window.mochi.account({ action: "get-settings" }));
+      assert.ok(restoredSettings.ok && restoredSettings.settings?.timezone === browserSettings.settings.timezone, "Desktop restart and browser must share account preferences.");
+      await page.getByRole("banner").getByRole("button", { name: /^Settings/ }).click();
       await page.getByLabel("Your name", { exact: true }).fill("Desktop tester");
       await page.getByRole("button", { name: "Save name", exact: true }).click();
       await expect(page.getByRole("status")).toHaveText("Your name has been saved.");
@@ -173,10 +211,11 @@ try {
       await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
       const signedOut = await page.evaluate(() => window.mochi.account({ action: "get" }));
       assert.ok(signedOut.ok && signedOut.user === null, "Logout must clear desktop private state.");
+      assert.equal((await page.evaluate(() => window.mochi.account({ action: "get-settings" }))).ok, false, "Signed-out settings access must fail.");
     } finally { await account.context.dispose(); }
   }
   await page.screenshot({ path: fileURLToPath(new URL("sign-in.png", results)) });
-  console.log(`Electron smoke passed: secondary-instance handoff/clean exit, isolated bridge, sandbox, popup denial${fullAccountCheck ? ", in-app registration/login, verification gate/resend, recovery, Google browser launch/PKCE handoff (Google consent not exercised), encrypted restart, own profile and logout" : " (guest shell only; account services unavailable)"}.`);
+  console.log(`Electron smoke passed: secondary-instance handoff/clean exit, isolated bridge, sandbox, popup denial${fullAccountCheck ? ", in-app registration/login, verification gate/resend, recovery, onboarding/preferences, window fit, account switching, Google browser launch/PKCE handoff (Google consent not exercised), encrypted restart, own profile and logout" : " (guest shell only; account services unavailable)"}.`);
 } finally {
   await application?.close();
   server.kill();

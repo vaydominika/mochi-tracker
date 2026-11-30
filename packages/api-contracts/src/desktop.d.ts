@@ -11,8 +11,12 @@ export interface DesktopBridge {
 }
 
 export interface DesktopAccountUser { id: string; name: string; email: string; emailVerified: boolean; }
+export interface DesktopPreferences { timezone: string; weekStart: 0 | 1; dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD"; }
+export interface DesktopSettings extends DesktopPreferences { onboardingCompletedAt: string; }
 export type DesktopAccountCommand =
-  | { action: "get" | "start-google-sign-in" | "sign-out" }
+  | { action: "tasks"; command: import("./tasks").TaskCommand }
+  | { action: "get" | "get-settings" | "start-google-sign-in" | "sign-out" }
+  | { action: "save-settings"; preferences: DesktopPreferences }
   | { action: "sign-up"; name: string; email: string; password: string }
   | { action: "sign-in"; email: string; password: string }
   | { action: "resend-verification" | "request-reset"; email: string }
@@ -20,4 +24,4 @@ export type DesktopAccountCommand =
   | { action: "profile"; name: string }
   | { action: "change-email"; email: string }
   | { action: "change-password"; currentPassword: string; newPassword: string };
-export type DesktopAccountResult = { ok: true; user?: DesktopAccountUser | null } | { ok: false; message: string };
+export type DesktopAccountResult = { ok: true; user?: DesktopAccountUser | null; settings?: DesktopSettings | null; taskResult?: import("./tasks").TaskResult } | { ok: false; message: string; code?: string };

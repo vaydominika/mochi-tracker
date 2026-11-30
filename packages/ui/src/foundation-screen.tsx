@@ -1,19 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { checkServer } from "@mochi/api-contracts";
+import { useEffect, useState, type ReactNode } from "react";
+import { checkServer, formatPreferenceDate, type Preferences } from "@mochi/api-contracts";
 import { Button } from "./components/button";
 import { Brand } from "./brand";
+import { HeaderAccount } from "./header-account";
 
 export interface FoundationScreenProps {
   apiBaseUrl?: string;
   accountName?: string;
-  onManageAccount?: () => void;
+  onSettings?: () => void;
+  preferences?: Preferences;
+  onTasks?: (() => void) | undefined;
+  onHome?: (() => void) | undefined;
+  activeView?: "home" | "tasks";
+  children?: ReactNode;
 }
 
-export function FoundationScreen({ apiBaseUrl = "", accountName, onManageAccount }: FoundationScreenProps) {
+export function FoundationScreen({ apiBaseUrl = "", accountName, onSettings, preferences, onTasks, onHome, activeView = "home", children }: FoundationScreenProps) {
   const [connection, setConnection] = useState<"checking" | "online" | "offline">("checking");
   const [attempt, setAttempt] = useState(0);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => { setNow(new Date()); }, 60000);
+    return () => { clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -39,19 +50,22 @@ export function FoundationScreen({ apiBaseUrl = "", accountName, onManageAccount
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="brand-bar">
         <Brand />
-        {onManageAccount ? <Button variant="outline" onClick={onManageAccount}>Your account<span className="account-name"> · {accountName}</span></Button> : <span className="brand-caption">A little room for everyday life.</span>}
+        {onSettings ? <HeaderAccount name={accountName ?? "Your space"} onSettings={onSettings} /> : <span className="brand-caption">A little room for everyday life.</span>}
       </header>
 
       <div className="workspace">
         <aside className="workspace-rail" aria-label="Your space">
-          <span className="rail-current" aria-current="page"><span aria-hidden="true">◒</span> My Day</span>
+          {activeView === "home" ? <span className="rail-current" aria-current="page"><span aria-hidden="true">◒</span> My Day</span> : <button className="workspace-nav-item" onClick={onHome}>My Day</button>}
+          {onTasks && (activeView === "tasks" ? <span className="rail-current" aria-current="page">Tasks</span> : <button className="workspace-nav-item" onClick={onTasks}>Tasks</button>)}
           <p className="rail-note">Life happens.<br />Mochi remembers.</p>
         </aside>
 
-        <main id="main-content" className="day-view">
+        {children ?? <main id="main-content" className="day-view">
+          {onTasks && <nav className="mobile-workspace-nav" aria-label="Workspace"><span aria-current="page">My Day</span><button onClick={onTasks}>Tasks</button></nav>}
           <div className="day-heading">
             <h1>My Day</h1>
             <p>A little order. A little breathing room.</p>
+            {preferences && <p className="day-date"><time dateTime={formatPreferenceDate(now, { ...preferences, dateFormat: "YYYY-MM-DD" })}>{formatPreferenceDate(now, preferences)}</time><span>{preferences.timezone.replaceAll("_", " ")}</span></p>}
           </div>
 
           <section className="welcome-note" aria-labelledby="welcome-title">
@@ -74,7 +88,7 @@ export function FoundationScreen({ apiBaseUrl = "", accountName, onManageAccount
             </Button>
           </section>
           <footer className="day-footer">A little order in your everyday chaos.</footer>
-        </main>
+        </main>}
       </div>
     </div>
   );

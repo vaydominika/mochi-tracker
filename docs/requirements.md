@@ -204,7 +204,7 @@ Version 0.3 — proposed baseline. Product choices explicitly confirmed are list
 
 ## Cross-cutting behavior
 
-- Tasks can have no due date. A task definition is not a completion record. Separate status for each occurrence; preserve completion history on archive or future edits. Task notes are private. Define explicit destructive deletion scope and confirmation before building.
+- Tasks can have no due date. A task definition is not a completion record. Separate status for each occurrence; preserve completion history on archive or future edits. Task notes are private. DEC-41 approves permanent deletion of one task and its history after an explicit confirmation; archive/restore is a separate reversible action. Category definitions used by other tasks are retained. Future integrations/reminders must be reconciled before extending task deletion to those features.
 - A weekly/monthly flexible task is available throughout its window and not overdue until it expires. Show it separately from scheduled Today tasks. See [recurrence.md](recurrence.md).
 - A timed task becomes overdue after its due time has passed; an all-day task becomes overdue when its local due day ends, at the next local midnight (DEC-35). Flexible weekly/monthly tasks remain available until their period ends (DEC-34). Overdue is derived only for pending occurrences; it does not itself skip, complete or reschedule them. Keep overdue by default; offer automatic skip for daily routines; automatic carry-forward is deferred (DEC-16).
 - A smart sticky references occurrences by filter; manual checklist items belong to the note. Shared note content is account-scoped; position/size are per device. Restore to visible screen after monitor changes.

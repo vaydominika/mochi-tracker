@@ -1,8 +1,9 @@
 "use client";
 
 import { createAuthClient } from "better-auth/react";
+import { taskResultSchema, TaskActionError } from "@mochi/api-contracts";
 import { electronProxyClient } from "@better-auth/electron/proxy";
-import { accountUserSchema, signInProvidersSchema, type AccountClient } from "@mochi/api-contracts";
+import { accountUserSchema, settingsResponseSchema, signInProvidersSchema, type AccountClient } from "@mochi/api-contracts";
 
 const sdk = createAuthClient({
   plugins: [electronProxyClient({ protocol: "com.mochitracker.app", clientID: "mochi-desktop", cookiePrefix: "mochi" })],
@@ -43,6 +44,29 @@ export function createWebAccountClient(onTransfer: (code: string) => void): Acco
     }
   }
   return {
+    async tasks(command) {
+      let response: Response;
+      try { response = await fetch("/api/v1/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command), cache: "no-store", signal: AbortSignal.timeout(15000) }); }
+      catch { throw new TaskActionError("Your tasks are unavailable. Check your connection and try again.", "UNAVAILABLE"); }
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({})) as { message?: string; code?: string };
+        throw new TaskActionError(error.message ?? "Your task action could not be completed.", error.code ?? "UNAVAILABLE");
+      }
+      try { return taskResultSchema.parse(await response.json()); }
+      catch { throw new TaskActionError("Your tasks are unavailable. Please try again.", "UNAVAILABLE"); }
+    },
+    async getSettings() {
+      const response = await fetch("/api/v1/settings", { cache: "no-store" });
+      if (!response.ok) { throw new Error("Your preferences are unavailable. Please try again."); }
+      return settingsResponseSchema.parse(await response.json()).settings;
+    },
+    async saveSettings(preferences) {
+      const response = await fetch("/api/v1/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(preferences) });
+      if (!response.ok) { throw new Error("Your preferences could not be saved. Please try again."); }
+      const { settings } = settingsResponseSchema.parse(await response.json());
+      if (!settings) { throw new Error("Your preferences could not be saved. Please try again."); }
+      return settings;
+    },
     async startGoogleSignIn() {
       const response = await fetch("/api/v1/auth/providers", { cache: "no-store" });
       if (!response.ok) { throw problem(undefined, response.status); }
