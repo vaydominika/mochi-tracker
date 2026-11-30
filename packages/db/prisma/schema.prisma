@@ -18,6 +18,80 @@ model User {
   sessions      Session[]
   accounts      Account[]
   emailLinks    AuthEmailLink[]
+  settings      UserSettings?
+  tasks         Task[]
+  categories    Category[]
+  taskCommands  TaskCommandReceipt[]
+}
+
+model Category {
+  id          String @id @default(uuid())
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  color       String
+  icon        String
+  version     Int @default(1)
+  tasks       Task[]
+  @@unique([id, userId])
+  @@index([userId])
+}
+
+model Task {
+  id          String @id @default(uuid())
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  notes       String @default("")
+  priority    String @default("normal")
+  priorityRank Int @default(1)
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
+  version     Int @default(1)
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  occurrences TaskOccurrence[]
+  @@unique([id, userId])
+  @@index([userId, archivedAt, createdAt])
+}
+
+model TaskOccurrence {
+  id          String @id @default(uuid())
+  userId      String
+  taskId      String
+  task        Task @relation(fields: [taskId, userId], references: [id, userId], onDelete: Cascade)
+  nominalKey  String @default("once")
+  dueDate     DateTime? @db.Date
+  dueTime     String?
+  timezone    String?
+  dueAt       DateTime?
+  status      String @default("pending")
+  @@unique([taskId, nominalKey])
+  @@index([userId, dueDate])
+}
+
+// Content-free command receipts prevent duplicate creation after retries,
+// including retries after a task has been permanently deleted.
+model TaskCommandReceipt {
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  commandId   String
+  kind        String
+  digest      String
+  resourceId  String?
+  createdAt   DateTime @default(now())
+  @@id([userId, commandId])
+}
+
+model UserSettings {
+  userId                String   @id
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timezone              String   @default("UTC")
+  weekStart             Int      @default(1)
+  dateFormat            String   @default("DD/MM/YYYY")
+  onboardingCompletedAt DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 }
 
 model Session {

@@ -7,9 +7,9 @@ import { Button } from "./components/button";
 import { Disclosure } from "./components/disclosure";
 import { GoogleSignInButton } from "./components/google-sign-in-button";
 import { Brand } from "./brand";
-import { FoundationScreen } from "./foundation-screen";
+import { PersonalSpace, PreferencesPanel } from "./personal-space";
 
-type Mode = "sign-in" | "sign-up" | "forgot" | "reset" | "verify" | "account" | "home";
+type Mode = "sign-in" | "sign-up" | "forgot" | "reset" | "verify" | "account" | "home" | "tasks";
 
 function Field({ label, ...props }: ComponentProps<"input"> & { label: string }) {
   const id = useId();
@@ -93,21 +93,21 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
     await client.signOut(); accountRequest.current++; accountIdentity.current = null; setUser(null); navigate("sign-in");
   }
 
-  if (!loading && user && mode === "home") {
-    return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onManageAccount={() => { navigate("account"); }} />;
+  if (!loading && user && (mode === "home" || mode === "tasks")) {
+    return <PersonalSpace key={user.id} client={client} user={user} view={mode} apiBaseUrl={apiBaseUrl} onSettings={() => { navigate("account"); }} onHome={() => { navigate("home"); }} onTasks={() => { navigate("tasks"); }} />;
   }
 
   const headings: Record<Mode, string> = {
     "sign-in": "Welcome back.", "sign-up": "Make yourself at home.", forgot: "A fresh start.",
-    reset: "Choose a new password.", verify: "Confirm your email.", account: "Your account", home: "My Day",
+    reset: "Choose a new password.", verify: "Confirm your email.", account: "Settings", home: "My Day", tasks: "Tasks",
   };
 
   return (
     <div className="mochi-shell account-shell">
       <a className="skip-link" href="#account-content">Skip to content</a>
       <header className="brand-bar"><Brand /><span className="brand-caption">A little room for everyday life.</span></header>
-      <main id="account-content" className="account-main">
-        <section className="account-card" aria-labelledby="account-heading" aria-busy={busy || loading}>
+      <main id="account-content" className={`account-main${mode === "account" ? " settings-main" : ""}`}>
+        <section className={`account-card${mode === "account" ? " settings-card" : ""}`} aria-labelledby="account-heading" aria-busy={busy || loading}>
           <span className="note-tab" aria-hidden="true" />
           <h1 id="account-heading">{loading ? "Opening your space…" : headings[mode]}</h1>
           {loading ? <p role="status">Checking your account…</p> : <>
@@ -173,6 +173,9 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
 
             {mode === "account" && user && <>
               <p className="account-intro account-email">Signed in as {user.email}</p>
+              <Tabs.Root defaultValue="account" className="settings-tabs">
+                <Tabs.List aria-label="Settings"><Tabs.Trigger value="account">Account</Tabs.Trigger><Tabs.Trigger value="preferences">Preferences</Tabs.Trigger></Tabs.List>
+                <Tabs.Content value="account">
               <Tabs.Root defaultValue="profile" className="account-tabs">
                 <Tabs.List aria-label="Account settings"><Tabs.Trigger value="profile">Profile</Tabs.Trigger><Tabs.Trigger value="email">Email</Tabs.Trigger><Tabs.Trigger value="password">Password</Tabs.Trigger></Tabs.List>
                 <Tabs.Content value="profile"><form onSubmit={(event) => { event.preventDefault(); const name = value(event, "name"); void run(async () => { await client.updateProfile(name); await refreshAccount(); setMessage("Your name has been saved."); }); }}>
@@ -184,6 +187,9 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
                 <Tabs.Content value="password"><form onSubmit={(event) => { event.preventDefault(); const current = value(event, "currentPassword"); const next = value(event, "newPassword"); void run(async () => { await client.changePassword(current, next); setMessage("Password changed. Your other sessions have been signed out."); }); }}>
                   <Field label="Current password" name="currentPassword" type="password" required autoComplete="current-password" /><Field label="New password" name="newPassword" type="password" required minLength={12} maxLength={128} autoComplete="new-password" /><Button type="submit" disabled={busy}>Change password</Button>
                 </form></Tabs.Content>
+              </Tabs.Root>
+                </Tabs.Content>
+                <Tabs.Content value="preferences"><PreferencesPanel key={user.id} client={client} onHome={() => { navigate("home"); }} /></Tabs.Content>
               </Tabs.Root>
               <div className="account-links"><button onClick={() => { navigate("home"); }}>Back to My Day</button><button disabled={busy} onClick={() => { void run(signOut); }}>Sign out</button></div>
             </>}

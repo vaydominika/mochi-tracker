@@ -6,7 +6,7 @@ Personal tasks, routines, calendars and desktop stickies. Electron on Windows/ma
 
 ## Status
 
-CORE-01 and CORE-02 are implemented locally: secure Electron/shared web foundations, verified registration, login/logout, recovery, profile/email/password settings and owner-isolated account access. Better Auth manages credentials and sessions through Prisma/PostgreSQL. Tasks, recurrence, tray lifecycle, stickies, calendars and reminders are subsequent stories. This is not a public release or production deployment.
+CORE-01–04 are implemented locally: secure Electron/shared web foundations, verified accounts, owner isolation, skippable onboarding, preferences and one-off task management. Tasks support optional due dates/times, categories/colours/icons, priorities, notes, search/filter/sort, archive/restore and confirmed permanent deletion. Better Auth manages credentials and sessions through Prisma/PostgreSQL. Completion/recurrence, the populated My Day dashboard, tray lifecycle, stickies, calendars and reminders are subsequent stories. This is not a public release or production deployment.
 
 Canonical workspace: `C:\Users\boldi\Documents\ChatGPT\mochi`. Read [PROJECT.md](PROJECT.md), [AGENTS.md](AGENTS.md), [decisions](docs/decisions.md) and the [roadmap](docs/roadmap.md) before extending scope.
 
@@ -62,11 +62,29 @@ For an existing CORE-01 checkout, run `npm run setup`, `npm run db:up` and `npm 
 2. Register with a name, email and a password of 12–128 characters.
 3. Open the captured verification email in [Mailpit](http://127.0.0.1:8025), follow the link and choose **Confirm email**.
 4. Return to Electron and sign in there with your email and password. Registration and email/password sign-in happen inside the app; the email confirmation link opens in your browser.
-5. **Your account** contains profile, email and password settings and Sign out. Recovery and verification-email resend are available from either sign-in screen; password reset links open the website.
+5. On first access to My Day, save your timezone, week start and date format, or choose **Skip setup** to keep the suggested device timezone, Monday and day-first dates. Setup never creates sample tasks or connects a calendar.
+6. Open the **settings icon beside your name → Preferences** to change those choices. This header icon is the only Settings entry point on desktop and phone; the sidebar has no Settings item. Saves belong to your account and appear in another client on reload. Dates use that timezone even when another device is in a different zone. Month-first dates use a 12-hour time preview; day-first/ISO dates use 24-hour time. English interface text is unchanged.
+7. **Settings → Account** contains profile, email and password settings. Sign out is available throughout Settings. Recovery and verification-email resend are available from either sign-in screen; password reset links open the website.
+
+Existing checkouts need `npm run db:migrate` for the additive `UserSettings` table, then restart the web and desktop processes. Existing accounts without saved preferences are offered setup once. See [CORE-03 verification](docs/core-03-verification.md) for evidence and limits.
 
 **Continue with Google** is available on sign-in/registration. Add server-only `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env`, register the exact `<BETTER_AUTH_URL>/api/auth/callback/google` redirect URI, then restart the app. Electron opens Google through the system browser and returns through the existing PKCE handoff. Troubleshooting code entry appears only after starting Google sign-in. See [Google setup and identity rules](docs/google-sign-in.md). Existing password accounts are not automatically merged with Google accounts sharing an email.
 
 Local Mailpit captures mail and does not deliver to real inboxes. Verification/reset links expire after one hour and are single-use. Password reset signs out all existing sessions; password changes sign out other sessions. Email changes require the current inbox's approval and the new inbox's verification. Electron keeps its session in OS-encrypted storage, with an in-memory fallback when OS encryption is unavailable.
+
+## Try tasks locally
+
+Run `npm run db:migrate` on an existing checkout, then restart `npm run dev`. The task migration is additive and preserves existing accounts/preferences.
+
+1. Sign in and open **Tasks** from the desktop sidebar or phone navigation.
+2. Choose **Add task**. A title is sufficient; date, time, category, priority and notes are optional. A date without a time is all day. The task keeps its chosen timezone when account preferences change.
+3. **Categories** creates or edits names, colours and icons. Categories are not seeded automatically.
+4. Click a task title to edit it. Use **Filters and sorting** to filter category, priority and dated/undated tasks; search matches title/notes. Lists are paginated in groups of 30, sorted by newest, priority or title.
+5. **Archive** preserves the task and occurrence; Undo archive or **Archived → Restore** brings it back. **Delete** opens a separate confirmation and permanently removes that task and its history. It does not delete shared category definitions. A later retry cannot recreate a deleted task.
+
+Repeated or nonexistent local times at clock changes are rejected with an explanation rather than guessed. Basic input bounds are title 200 characters, notes 4,000 characters and dates from 1900 through 2100. Implementation resource limits are 5,000 retained tasks and 200 categories per account. Concurrent edits require explicitly reloading the current task. Offline mutations are not queued.
+
+Task completion and recurrence belong to CORE-05; Tasks does not show nonfunctional checkboxes. My Day remains the foundation view until CORE-06. See [CORE-04 verification](docs/core-04-verification.md).
 
 ## Build and verification
 
@@ -93,7 +111,7 @@ CI is configured for database/mail/browser checks on Linux and guest desktop smo
 
 ## Database safety
 
-PostgreSQL binds only to `127.0.0.1:54329` and uses a dedicated `mochi_dev` database and named volume. `db:migrate` applies repository migrations and refuses non-loopback URLs or a different database name. The initial empty baseline is preserved; a second additive migration creates the account tables. No task/domain tables exist yet. Integration fixtures use a separate loopback `mochi_test` database; they never reset `mochi_dev` or alter existing credentials.
+PostgreSQL binds only to `127.0.0.1:54329` and uses a dedicated `mochi_dev` database and named volume. `db:migrate` applies repository migrations and refuses non-loopback URLs or a different database name. The initial empty baseline is preserved; additive migrations create accounts, preferences and one-off task/category/occurrence/command-receipt tables. Integration fixtures use a separate loopback `mochi_test` database; they never reset `mochi_dev` or alter existing credentials.
 
 `npm run db:down` stops the database and local inbox and preserves the database volume. Mailpit messages are disposable and its inbox is bound to loopback. Destructive resets, production migrations and backup/restore need their own reviewed scope. Do not reuse local credentials in production.
 

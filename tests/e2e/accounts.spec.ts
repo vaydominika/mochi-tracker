@@ -190,8 +190,9 @@ test.describe("CORE-02 accounts", () => {
     await page.getByLabel("Email address", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("button", { name: "Skip setup", exact: true }).click();
     await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: /Your account/ }).click();
+    await page.getByRole("banner").getByRole("button", { name: /^Settings/ }).click();
     await page.getByLabel("Your name", { exact: true }).fill("Updated tester");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Your name has been saved.");
@@ -202,12 +203,13 @@ test.describe("CORE-02 accounts", () => {
 
   test("signing out clears the private view in other browser tabs", async ({ page }) => {
     const account = await verifiedAccount();
+    expect((await account.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } })).status()).toBe(200);
     await page.context().addCookies((await account.context.storageState()).cookies);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
     const settings = await page.context().newPage();
     await settings.goto("/account");
-    await expect(settings.getByRole("heading", { name: "Your account", exact: true })).toBeVisible();
+    await expect(settings.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await settings.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Welcome back.", exact: true })).toBeVisible();
     await settings.close(); await account.context.dispose();

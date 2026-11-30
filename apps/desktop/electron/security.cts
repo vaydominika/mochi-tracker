@@ -9,8 +9,42 @@ export function parseAccountCommand(input: unknown): DesktopAccountCommand {
   const text = (key: string, maximum: number) => typeof record[key] === "string" && record[key].length > 0 && record[key].length <= maximum;
   const exact = (...keys: string[]) => Object.keys(record).every((key) => ["action", ...keys].includes(key));
   switch (record.action) {
-    case "get": case "start-google-sign-in": case "sign-out":
+    case "tasks": {
+      const command = record.command;
+      if (!exact("command") || !command || typeof command !== "object" || Array.isArray(command) || JSON.stringify(command).length > 24576) { break; }
+      const input = command as Record<string, unknown>;
+      const fields: Record<string, string[]> = {
+        "list-tasks": ["kind", "query"], "get-task": ["kind", "id"], "create-task": ["kind", "commandId", "draft"],
+        "update-task": ["kind", "id", "version", "draft"], "archive-task": ["kind", "id", "version", "archived"],
+        "delete-task": ["kind", "id", "version"], "list-categories": ["kind"], "create-category": ["kind", "commandId", "draft"], "update-category": ["kind", "id", "version", "draft"],
+      };
+      const allowed = typeof input.kind === "string" ? fields[input.kind] : undefined;
+      if (!allowed || Object.keys(input).some((key) => !allowed.includes(key))) { break; }
+      for (const key of ["draft", "query"]) {
+        const nested = input[key];
+        if (nested !== undefined) {
+          const keys = key === "query" ? ["search", "archived", "category", "priority", "schedule", "sort", "page"] : String(input.kind).endsWith("category") ? ["name", "color", "icon"] : ["title", "notes", "priority", "categoryId", "dueDate", "dueTime", "timezone"];
+          if (!nested || typeof nested !== "object" || Array.isArray(nested) || Object.keys(nested).some((field) => !keys.includes(field))) { throw new Error("Invalid task request."); }
+        }
+      }
+      return { action: "tasks", command: command as Extract<DesktopAccountCommand, { action: "tasks" }>["command"] };
+    }
+    case "get": case "get-settings": case "start-google-sign-in": case "sign-out":
       if (exact()) { return { action: record.action }; } break;
+    case "save-settings": {
+      const preferences = record.preferences;
+      if (exact("preferences") && preferences && typeof preferences === "object" && !Array.isArray(preferences)) {
+        const fields = preferences as Record<string, unknown>;
+        if (Object.keys(fields).length === 3 && Object.keys(fields).every((key) => ["timezone", "weekStart", "dateFormat"].includes(key)) &&
+          typeof fields.timezone === "string" && fields.timezone.length > 0 && fields.timezone.length <= 100 &&
+          (fields.weekStart === 0 || fields.weekStart === 1) &&
+          (fields.dateFormat === "DD/MM/YYYY" || fields.dateFormat === "MM/DD/YYYY" || fields.dateFormat === "YYYY-MM-DD")) {
+          // Transport bounds only; the server owns timezone/domain validation.
+          return { action: "save-settings", preferences: { timezone: fields.timezone, weekStart: fields.weekStart, dateFormat: fields.dateFormat } };
+        }
+      }
+      break;
+    }
     case "sign-up":
       if (exact("name", "email", "password") && text("name", 80) && text("email", 254) && text("password", 128)) {
         return { action: "sign-up", name: record.name as string, email: record.email as string, password: record.password as string };

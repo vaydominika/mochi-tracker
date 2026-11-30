@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createAuthClient } from "better-auth/client";
 import type { BetterAuthClientPlugin } from "better-auth";
 import { electronClient } from "@better-auth/electron/client";
-import type { DesktopAccountCommand, DesktopAccountUser, DesktopAccountResult } from "@mochi/api-contracts/desktop";
+import type { DesktopAccountCommand, DesktopAccountUser, DesktopAccountResult, DesktopSettings } from "@mochi/api-contracts/desktop";
 import { apiBaseUrl } from "./security.cjs";
 
 export const AUTH_CHANNEL = "mochi-auth";
@@ -56,7 +56,31 @@ export function createDesktopAccounts() {
   async function execute(command: DesktopAccountCommand): Promise<DesktopAccountResult> {
     try {
       switch (command.action) {
+        case "tasks": {
+          const response = await fetch(`${origin}/api/v1/tasks`, { method: "POST", headers: { cookie: sdk.getCookie(), origin: "com.mochitracker.app:/", "Content-Type": "application/json" }, body: JSON.stringify(command.command), signal: AbortSignal.timeout(15000) });
+          if (!response.ok) {
+            const error = await response.json().catch(() => ({})) as { message?: string; code?: string };
+            return { ok: false, message: error.message?.slice(0, 240) ?? "Your task action could not be completed.", code: error.code?.slice(0, 40) ?? "UNAVAILABLE" };
+          }
+          const data = await response.json() as NonNullable<Extract<DesktopAccountResult, { ok: true }>["taskResult"]>;
+          // The dedicated versioned endpoint returns only public task/category DTOs,
+          // never auth SDK responses, cookies or session metadata.
+          return { ok: true, taskResult: data };
+        }
         case "get": return { ok: true, user: await profile() };
+        case "get-settings": case "save-settings": {
+          const response = await fetch(`${origin}/api/v1/settings`, {
+            method: command.action === "save-settings" ? "PUT" : "GET",
+            headers: { cookie: sdk.getCookie(), origin: "com.mochitracker.app:/", "Content-Type": "application/json" },
+            ...(command.action === "save-settings" ? { body: JSON.stringify(command.preferences) } : {}),
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!response.ok) { return { ok: false, message: "Your preferences are unavailable or could not be saved. Check your connection and try again." }; }
+          const data: { settings: DesktopSettings | null } = await response.json();
+          // No owner identifiers, session data or arbitrary server fields cross IPC.
+          const settings = data.settings;
+          return { ok: true, settings: settings ? { timezone: settings.timezone, weekStart: settings.weekStart, dateFormat: settings.dateFormat, onboardingCompletedAt: settings.onboardingCompletedAt } : null };
+        }
         case "sign-up": {
           const result = await sdk.signUp.email({ name: command.name, email: command.email, password: command.password });
           return result.error ? accountFailure(result.error) : { ok: true };

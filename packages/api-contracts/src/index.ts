@@ -1,4 +1,8 @@
 import { z } from "zod";
+import type { AccountSettings, Preferences } from "./preferences";
+export * from "./preferences";
+export * from "./tasks";
+import type { TaskCommand, TaskResult } from "./tasks";
 
 export const healthResponseSchema = z.object({
   service: z.literal("mochi"),
@@ -21,6 +25,9 @@ export const desktopOAuthQuerySchema = z.object({
 });
 export type AccountUser = z.infer<typeof accountUserSchema>;
 export interface AccountClient {
+  tasks: (command: TaskCommand) => Promise<TaskResult>;
+  getSettings: () => Promise<AccountSettings | null>;
+  saveSettings: (preferences: Preferences) => Promise<AccountSettings>;
   getAccount: () => Promise<AccountUser | null>;
   signIn: (input: { email: string; password: string }) => Promise<void>;
   signUp: (input: { name: string; email: string; password: string }) => Promise<void>;

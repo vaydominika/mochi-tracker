@@ -1,4 +1,4 @@
-import type { AccountClient } from "@mochi/api-contracts";
+import { settingsResponseSchema, taskResultSchema, TaskActionError, type AccountClient } from "@mochi/api-contracts";
 import type { DesktopAccountCommand } from "@mochi/api-contracts/desktop";
 
 async function command(input: DesktopAccountCommand) {
@@ -9,6 +9,17 @@ async function command(input: DesktopAccountCommand) {
 const browserOnly = async () => { throw new Error("Continue in your browser to manage this sign-in step."); };
 
 export const desktopAccountClient: AccountClient = {
+  tasks: async (taskCommand) => {
+    const result = await window.mochi.account({ action: "tasks", command: taskCommand });
+    if (!result.ok) { throw new TaskActionError(result.message, result.code ?? "UNAVAILABLE"); }
+    return taskResultSchema.parse(result.taskResult);
+  },
+  getSettings: async () => settingsResponseSchema.parse({ settings: (await command({ action: "get-settings" })).settings }).settings,
+  saveSettings: async (preferences) => {
+    const { settings } = settingsResponseSchema.parse({ settings: (await command({ action: "save-settings", preferences })).settings });
+    if (!settings) { throw new Error("Your preferences could not be saved. Please try again."); }
+    return settings;
+  },
   getAccount: async () => (await command({ action: "get" })).user ?? null,
   startGoogleSignIn: async () => { await command({ action: "start-google-sign-in" }); },
   submitCode: async (code) => { await command({ action: "exchange", code }); },
