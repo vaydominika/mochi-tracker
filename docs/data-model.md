@@ -14,7 +14,7 @@ CORE-01 established an empty PostgreSQL baseline. Additive migration `2026112900
 | Verification | Library reset and Electron exchange values with identifier/expiry indexes; sensitive server-only data |
 | RateLimit | Unique key, count and BigInt millisecond timestamp; database-backed library auth throttling |
 | AuthEmailLink | SHA-256 digest only, owner FK, expiry and nullable usedAt; conditional atomic claim prevents email-token replay |
-| UserSettings | CORE-03: owner `userId` is the PK and cascading User FK; timezone, weekStart (0=Sunday/1=Monday), dateFormat, onboardingCompletedAt and updatedAt; no row until first save/skip |
+| UserSettings | CORE-03: owner `userId` is the PK and cascading User FK; timezone, weekStart (0=Sunday/1=Monday), dateFormat, showMascot (default true, PLT-06), appearance (`system`/`light`/`dark`, default `system`, SYS-06), onboardingCompletedAt and updatedAt; no row until first save/skip |
 
 Additive migration `20261129000300_settings` creates only `UserSettings`; existing account rows and migrations are preserved. Named timezones are validated/canonicalized with Intl at the server boundary. SQL checks constrain week start, date format and timezone length. GET does not create a row. PUT validates the complete preference set and atomically upserts only the verified session owner; repeated saves preserve the initial completion timestamp. Responses omit owner IDs/internal update timestamps. Failed saves do not complete setup. Concurrent full saves use last-write-wins; live updates/conflict UI remain SYNC-01 scope. Changing settings does not rewrite historical records or implement recurrence policy.
 
@@ -42,7 +42,7 @@ Edits update the task and pending one-off occurrence atomically, preserving occu
 | Entity | Key fields / intent |
 |---|---|
 | User | id, normalized email (unique), displayName, verifiedAt, lifecycle state, createdAt |
-| UserSettings extensions | Theme, mascotEnabled and notification defaults remain later scope; CORE-03's timezone/week/date preferences are implemented above |
+| UserSettings extensions | Notification defaults and custom themes (SYS-07) remain later scope; the mascot switch and light/dark/system appearance are implemented above (migration `20261210000700_look_settings`, additive, checked appearance values). PUT treats `showMascot` and `appearance` as optional: an omitted one keeps its saved value |
 | AuthSession | provider/library session ID, userId, expiry, revokedAt |
 | Device | id, userId, platform, label, lastSeenAt, notification preferences |
 | PushSubscription | id, userId, deviceId, endpoint/token and required keys, state, lastAttemptAt |

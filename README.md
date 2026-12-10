@@ -1,131 +1,163 @@
-# Mochi
+<div align="center">
 
-> Life happens. Mochi remembers.
+# 🍡 mochi
 
-Personal tasks, routines, calendars and desktop stickies. Electron on Windows/macOS and a responsive website share the interface and server API. Mobile PWA installation follows in a later story.
+**Life happens. Mochi remembers.**
 
-## Status
+*A soft little room for your everyday things: tasks, routines and the gentle nudges in between.*
 
-CORE-01–04 are implemented locally: secure Electron/shared web foundations, verified accounts, owner isolation, skippable onboarding, preferences and one-off task management. Tasks support optional due dates/times, categories/colours/icons, priorities, notes, search/filter/sort, archive/restore and confirmed permanent deletion. Better Auth manages credentials and sessions through Prisma/PostgreSQL. Completion/recurrence, the populated My Day dashboard, tray lifecycle, stickies, calendars and reminders are subsequent stories. This is not a public release or production deployment.
+</div>
 
-Canonical workspace: `C:\Users\boldi\Documents\ChatGPT\mochi`. Read [PROJECT.md](PROJECT.md), [AGENTS.md](AGENTS.md), [decisions](docs/decisions.md) and the [roadmap](docs/roadmap.md) before extending scope.
+---
 
-## Prerequisites
+Mochi is a cosy personal tracker that lives in two places at once: a **desktop app** for Windows and macOS (Electron) and a **responsive website** that works on your phone too. Both share one account, one server and one sweet, strawberry-pink look, so what you tick off on one is waiting for you on the other.
 
-- Node.js 24.12+ within the 24.x line and npm 11.x. `.node-version` records the locally verified runtime.
-- Docker with Linux containers (Docker Desktop on Windows/macOS), running before database commands.
-- Windows/macOS for desktop smoke tests; Chromium for browser tests. The phone project uses a phone-sized Chromium viewport, not a real iPhone.
+It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *still waiting*. There are no streaks to break and no red alarms, just a small round mochi who says hello, cheers when you finish something, and waits patiently with you when the day gets away.
 
-Dependencies are pinned in the npm workspace lockfile. Version-pinned `allowScripts` entries cover Prisma/esbuild build scripts. Electron 45 downloads its executable separately through `desktop:install`.
+> 🌱 **Status:** Mochi is a work in progress that runs on your own computer. It is not a public release, there is no hosted version yet, and nothing here is production-ready.
 
-## First local setup
+## ✨ What Mochi can do
 
-Run from the repository root:
+### 🌤️ My Day
+- A greeting for your morning, afternoon or evening, worked out from the timezone you saved (never just the device clock).
+- Today's tasks gathered into **morning, afternoon, evening and any time** groups, with a little ring showing how far along you are.
+- **Still waiting** for the things that slipped past their day, each with a kind **Do today** button.
+- **Quick add** for anything you think of right there and then.
+- Cards for the flexible repeats you can do *whenever* this week or month.
+
+### 📝 Tasks
+- Add a task with just a title, or give it a date, a time, notes, a priority and a category.
+- Categories come in your own colours and little icons. None are made for you without asking.
+- Tick things off and Mochi gives a small cheer, with an **Undo** if your finger slipped.
+- Search, filter by category, priority, dates or done-ness, and sort by newest, priority or title.
+- Archive what you would rather not see and restore it later, or delete it for good after a gentle "are you sure?".
+
+### 🔁 Repeating tasks
+- Daily, weekly, on chosen weekdays, monthly or yearly, every so many days, weeks, months or years.
+- "Any day this week" or "any day this month" for the flexible ones.
+- An optional end date, and a **Let missed ones go** choice so a busy week does not pile up.
+- Skip a single time without touching the rest.
+
+### 🎀 Make it yours
+- **Timezone, week start and date format**, chosen once and used on every device you sign in on.
+- **Appearance:** light (rice milk and strawberries), dark (warm cocoa) or **match this device**.
+- **Show Mochi:** a switch to tuck the mascot away if you prefer a quieter screen. Everything works exactly the same without it.
+- These settings belong to your account, so your other devices pick them up when they next refresh.
+
+### 🔐 Your account
+- Sign up with email and password (with email verification), or with **Continue with Google**.
+- Change your name, email or password; reset a forgotten password; resend a verification email.
+- Every task, category and setting belongs to you alone. Other accounts can never read or change them.
+- The desktop app keeps its session in your operating system's encrypted storage.
+
+### 🌙 Still to come
+Calendars, desktop sticky notes, reminders and notifications, a tray icon, installing on your phone as an app, account export and deletion, and signed installers. The [roadmap](docs/roadmap.md) has the full plan.
+
+## 🧁 Getting started
+
+### What you'll need
+- **Node.js 24** (24.12 or newer within 24.x; `.node-version` has the exact one) and **npm 11**.
+- **Docker** (Docker Desktop on Windows or macOS), running before any database command. It hosts PostgreSQL and a little local inbox called Mailpit.
+- Windows or macOS for the desktop app. The website runs anywhere Node does.
+
+### First-time setup
+Run these from the project folder, one after another:
 
 ```sh
-npm ci
-npm run setup
-npm run desktop:install
-npm run db:up
-npm run db:generate
-npm run db:migrate
-npm run db:check
-npm run dev
+npm ci                   # install the pinned dependencies
+npm run setup            # make your private .env file
+npm run desktop:install  # fetch the Electron app itself
+npm run db:up            # start PostgreSQL and Mailpit
+npm run db:generate      # prepare the database client
+npm run db:migrate       # create the tables
+npm run db:check         # make sure everything is happy
+npm run dev              # open the website and the desktop app
 ```
 
-`setup` creates an ignored `.env` with a random development database password and auth secret. On an existing checkout it appends missing account/email settings without replacing existing values. Never commit it. `db:up` starts PostgreSQL and the local Mailpit inbox. Environment variable names and roles:
+Then pop over to:
 
-| Variable | Role |
+| Where | What |
 |---|---|
-| `DATABASE_URL` | Server/Prisma connection string |
-| `POSTGRES_USER` | Local Docker database user |
-| `POSTGRES_PASSWORD` | Local Docker database password |
-| `POSTGRES_DB` | Local development database name |
-| `MOCHI_API_URL` | Desktop API origin; loopback HTTP allowed locally, HTTPS required for distributed builds |
-| `BETTER_AUTH_SECRET` | Server-only signing secret, generated locally; at least 32 characters |
-| `BETTER_AUTH_URL` | Canonical website/auth origin; local default `http://127.0.0.1:3000`, production requires HTTPS |
-| `AUTH_TRUSTED_ORIGINS` | Optional comma-separated exact additional web origins; no wildcard origins |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail transport; local Mailpit defaults to `127.0.0.1:1025` |
-| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | Optional real SMTP credentials/TLS mode; nonlocal delivery requires TLS |
+| [http://127.0.0.1:3000](http://127.0.0.1:3000) | The Mochi website |
+| The Electron window | The Mochi desktop app |
+| [http://127.0.0.1:8025](http://127.0.0.1:8025) | Mailpit, where your verification and reset emails land |
 
-`dev` starts Next.js on port 3000, the loopback-only renderer on port 5173 and Electron. UI changes reload; restart the desktop command after changing main/preload source. Stop the combined command with Ctrl+C.
+`npm run dev` starts the website on port 3000, the desktop renderer on port 5173 and Electron, all together. Press **Ctrl+C** to stop them. To run just one, use `npm run dev:web` or `npm run dev:desktop`; the desktop app needs the website running, because that is where its server lives.
 
-Website: [http://127.0.0.1:3000](http://127.0.0.1:3000) (`localhost` also allowed). Next.js serves it independently of Electron. Phone access requires a reachable server and an explicitly trusted origin; the default loopback email links are intended for this computer. A hosted HTTPS origin and matching desktop/API/email configuration are required for normal multi-device use. Public hosting, HTTPS, PWA installation and push are not configured.
+### Already have a copy?
+After pulling new changes, run `npm ci`, `npm run setup` (it only adds what's missing) and `npm run db:migrate`, then restart `npm run dev`. Migrations only ever add things, so your accounts and tasks stay put.
 
-For individual clients, use `npm run dev:web` and `npm run dev:desktop`. Desktop requires the API to show Connected. It does not connect to the database.
+### Your first visit
+1. Choose **Create an account** and pick a password of 12 to 128 characters.
+2. Open the email in [Mailpit](http://127.0.0.1:8025), follow the link and choose **Confirm email**.
+3. Sign in, then save your timezone, week start and date format, or **Skip setup** to keep the suggestions. No sample tasks are ever added.
+4. Say hello to My Day! The ⚙️ **Settings** button beside your name holds **Account**, **Preferences** and **Appearance**.
 
-## Try accounts locally
+Mailpit catches every email locally and never sends to real inboxes. Links expire after an hour and work once.
 
-For an existing CORE-01 checkout, run `npm run setup`, `npm run db:up` and `npm run db:migrate`, then restart `npm run dev` so both clients load the new environment and main-process code.
+### Signing in with Google (optional)
+Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env`, register `<BETTER_AUTH_URL>/api/auth/callback/google` as the redirect address with Google, and restart. The desktop app opens Google in your browser and brings you back safely. The details are in [Google sign-in](docs/google-sign-in.md).
 
-1. In Electron or the website, choose **Create an account**.
-2. Register with a name, email and a password of 12–128 characters.
-3. Open the captured verification email in [Mailpit](http://127.0.0.1:8025), follow the link and choose **Confirm email**.
-4. Return to Electron and sign in there with your email and password. Registration and email/password sign-in happen inside the app; the email confirmation link opens in your browser.
-5. On first access to My Day, save your timezone, week start and date format, or choose **Skip setup** to keep the suggested device timezone, Monday and day-first dates. Setup never creates sample tasks or connects a calendar.
-6. Open the **settings icon beside your name → Preferences** to change those choices. This header icon is the only Settings entry point on desktop and phone; the sidebar has no Settings item. Saves belong to your account and appear in another client on reload. Dates use that timezone even when another device is in a different zone. Month-first dates use a 12-hour time preview; day-first/ISO dates use 24-hour time. English interface text is unchanged.
-7. **Settings → Account** contains profile, email and password settings. Sign out is available throughout Settings. Recovery and verification-email resend are available from either sign-in screen; password reset links open the website.
+### The `.env` file
+`npm run setup` writes it for you with a random database password and secret. Keep it to yourself and never commit it.
 
-Existing checkouts need `npm run db:migrate` for the additive `UserSettings` table, then restart the web and desktop processes. Existing accounts without saved preferences are offered setup once. See [CORE-03 verification](docs/core-03-verification.md) for evidence and limits.
+| Variable | What it's for |
+|---|---|
+| `DATABASE_URL` | How the server reaches PostgreSQL |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | The local Docker database |
+| `MOCHI_API_URL` | Where the desktop app finds the server (HTTPS for distributed builds) |
+| `BETTER_AUTH_SECRET` | The server's signing secret, at least 32 characters |
+| `BETTER_AUTH_URL` | The website's own address, used in sign-in and email links |
+| `AUTH_TRUSTED_ORIGINS` | Optional extra web addresses to trust, comma separated, no wildcards |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Where email goes; Mailpit on `127.0.0.1:1025` by default |
+| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | Optional real mail server login; non-local delivery requires TLS |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google sign-in |
 
-**Continue with Google** is available on sign-in/registration. Add server-only `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env`, register the exact `<BETTER_AUTH_URL>/api/auth/callback/google` redirect URI, then restart the app. Electron opens Google through the system browser and returns through the existing PKCE handoff. Troubleshooting code entry appears only after starting Google sign-in. See [Google setup and identity rules](docs/google-sign-in.md). Existing password accounts are not automatically merged with Google accounts sharing an email.
-
-Local Mailpit captures mail and does not deliver to real inboxes. Verification/reset links expire after one hour and are single-use. Password reset signs out all existing sessions; password changes sign out other sessions. Email changes require the current inbox's approval and the new inbox's verification. Electron keeps its session in OS-encrypted storage, with an in-memory fallback when OS encryption is unavailable.
-
-## Try tasks locally
-
-Run `npm run db:migrate` on an existing checkout, then restart `npm run dev`. The task migration is additive and preserves existing accounts/preferences.
-
-1. Sign in and open **Tasks** from the desktop sidebar or phone navigation.
-2. Choose **Add task**. A title is sufficient; date, time, category, priority and notes are optional. A date without a time is all day. The task keeps its chosen timezone when account preferences change.
-3. **Categories** creates or edits names, colours and icons. Categories are not seeded automatically.
-4. Click a task title to edit it. Use **Filters and sorting** to filter category, priority and dated/undated tasks; search matches title/notes. Lists are paginated in groups of 30, sorted by newest, priority or title.
-5. **Archive** preserves the task and occurrence; Undo archive or **Archived → Restore** brings it back. **Delete** opens a separate confirmation and permanently removes that task and its history. It does not delete shared category definitions. A later retry cannot recreate a deleted task.
-
-Repeated or nonexistent local times at clock changes are rejected with an explanation rather than guessed. Basic input bounds are title 200 characters, notes 4,000 characters and dates from 1900 through 2100. Implementation resource limits are 5,000 retained tasks and 200 categories per account. Concurrent edits require explicitly reloading the current task. Offline mutations are not queued.
-
-Task completion and recurrence belong to CORE-05; Tasks does not show nonfunctional checkboxes. My Day remains the foundation view until CORE-06. See [CORE-04 verification](docs/core-04-verification.md).
-
-## Build and verification
+## 🧪 Checking everything works
 
 ```sh
-npm run check
-npm run build
-npm run db:check
+npm run check                 # schema, lint, types and unit tests
+npm run build                 # build the website and desktop app
 npx playwright install chromium
-npm run test:web
-npm run test:desktop
-npm audit
+npm run test:web              # browser tests, desktop and phone sized
+npm run test:desktop          # desktop app smoke test
 ```
 
-- `check`: Prisma validation, ESLint, TypeScript across tools/workspaces and ten focused security/contract tests.
-- `build`: generates Prisma Client and builds Next.js plus Electron main/preload/renderer; it does not produce a signed installer.
-- `test:web`: requires a completed build, running local database/mail and free port 3300. Creates/migrates a separate `mochi_test` database and tests account lifecycle, two-user isolation, expiry/replay, CSRF, throttling, handoff, responsive UI and headers.
-- `test:desktop`: requires a completed build and free port 3101; uses a hidden Electron window and separate temporary user-data directory. With local database/mail configuration it checks in-app registration/login, verification/resend/recovery, optional PKCE login, encrypted session restoration after restart, profile/logout, restricted IPC, OS sandbox and popup denial. Without database configuration (desktop CI), it checks the guest shell/security only.
-- `/api/v1/health`: public versioned liveness, without private data.
-- `/api/v1/ready`: a database query; returns generic 503 on failure without database exception details.
+- `test:web` needs a finished build, the database and Mailpit running, and port 3300 free. It uses its own `mochi_test` database, so your real data is never touched.
+- `test:desktop` needs a finished build and port 3101 free, and opens a hidden Electron window with its own temporary profile.
+- Run the browser and desktop tests one after the other, not at the same time.
+- For a built (non-dev) run, use `npm run start:web` and `npm run start:desktop` in two terminals.
+- GitHub Actions runs the checks on every pull request and on `master`.
 
-For a built local run, use `npm run start:web` and `npm run start:desktop` in separate terminals.
-
-CI is configured for database/mail/browser checks on Linux and guest desktop smoke on Windows/macOS, but has not run remotely for this feature. See [foundation evidence](docs/core-01-verification.md) and [account evidence](docs/core-02-verification.md) for actual local results and limitations. Run browser and desktop suites sequentially because their disposable account tests share `mochi_test` rate-limit fixtures. Auth tests disable Playwright traces so credentials are not recorded in trace archives.
-
-## Database safety
-
-PostgreSQL binds only to `127.0.0.1:54329` and uses a dedicated `mochi_dev` database and named volume. `db:migrate` applies repository migrations and refuses non-loopback URLs or a different database name. The initial empty baseline is preserved; additive migrations create accounts, preferences and one-off task/category/occurrence/command-receipt tables. Integration fixtures use a separate loopback `mochi_test` database; they never reset `mochi_dev` or alter existing credentials.
-
-`npm run db:down` stops the database and local inbox and preserves the database volume. Mailpit messages are disposable and its inbox is bound to loopback. Destructive resets, production migrations and backup/restore need their own reviewed scope. Do not reuse local credentials in production.
-
-## Repository layout
+## 🗂️ Where things live
 
 ```text
-apps/web/               Next.js website and API
-apps/desktop/           Electron main/preload + Vite renderer
-packages/ui/            Shared UI, semantic tokens and source-owned shadcn-style button
-packages/api-contracts/ Validated API responses and typed desktop bridge
-packages/db/            Server-only Prisma entry point, schema and migrations
-scripts/                Setup, migration guard and smoke verification
-tests/                  Security/contract tests and browser tests
-docs/                   Product specifications, decisions and verification evidence
+apps/web/               Next.js website and the server API
+apps/desktop/           Electron app (main, preload and renderer)
+packages/ui/            Shared screens, the Mochi mascot and styles.css design tokens
+packages/api-contracts/ Shared types and validation for the API and desktop bridge
+packages/db/            Prisma schema and migrations (server only)
+scripts/                Setup, safe migrations and smoke checks
+tests/                  Unit tests, plus browser tests in tests/e2e
+docs/                   Product notes, decisions and verification records
 ```
 
-DESK-01's remaining tray/menu-bar lifecycle is next in the proposed sequence. Account deletion/export, production SMTP/domain, trusted-proxy throttling, broader registration abuse/privacy controls, providers, workers and signed distribution remain later work. Public sign-up exposure requires those release gates; the local rate limiter currently uses a shared conservative budget rather than trusting forwarded client IPs. No license, production URL or public launch date has been selected.
+## 🛡️ Keeping your data safe
+
+- PostgreSQL listens only on your own computer (`127.0.0.1:54329`), in its own `mochi_dev` database and Docker volume.
+- `npm run db:migrate` refuses to run against anything that isn't local, and never resets data.
+- `npm run db:down` stops the database and Mailpit but keeps your data.
+- Never reuse these local passwords anywhere real.
+
+## 📚 Learn more
+
+- [PROJECT.md](PROJECT.md) for the big picture, and [AGENTS.md](AGENTS.md) for how changes are made here
+- [Design system](docs/design-system.md): colours, fonts, the mascot and dark mode
+- [Decisions](docs/decisions.md), [requirements](docs/requirements.md) and the [roadmap](docs/roadmap.md)
+- [Recurrence rules](docs/recurrence.md) and the [data model](docs/data-model.md)
+
+<div align="center">
+
+*Made with care, one little task at a time.* 🍓
+
+</div>

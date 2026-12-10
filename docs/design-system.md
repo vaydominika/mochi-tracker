@@ -24,7 +24,7 @@ The browser handoff card separates its code field and **Open Mochi** action by 1
 
 ## Palette and typography
 
-Approved visual direction (December 2026): soft, cute and calm, "sweets on rice milk". Strawberry pink leads everywhere; the mochi mascot appears throughout; dark mode follows the device setting.
+Approved visual direction (December 2026): soft, cute and calm, "sweets on rice milk". Strawberry pink leads everywhere; the mochi mascot appears throughout unless the account turns it off; dark mode follows the device unless the account picks light or dark.
 
 | Token family | Light | Dark | Use |
 |---|---|---|---|
@@ -36,11 +36,11 @@ Approved visual direction (December 2026): soft, cute and calm, "sweets on rice 
 | Taro | #68559A on #EEE6F8 | #CFC2EE on #383049 | Category colour |
 | Kinako | #86601C on #FCF0D4 | #EDCB85 on #43381F | Warning, high priority, "Still waiting" |
 
-Pastels are surfaces; text on them uses the matching deep shade (checked at 4.5:1 or better). Kinako replaces red for anything late, which is called "Still waiting", never "Overdue". Use the semantic CSS variables in `packages/ui/src/styles.css`, not palette hex values, in components. Dark mode is a separate semantic mapping, a warm cocoa night rather than inverted colours; a manual Appearance setting is a later story.
+Pastels are surfaces; text on them uses the matching deep shade (checked at 4.5:1 or better). Kinako replaces red for anything late, which is called "Still waiting", never "Overdue". Use the semantic CSS variables in `packages/ui/src/styles.css`, not palette hex values, in components. Dark mode is a separate semantic mapping, a warm cocoa night rather than inverted colours. Each token is written once as `light-dark(day, night)`; `:root` allows both schemes so the device decides, and **Settings → Appearance** can pin `data-theme="light"` or `"dark"` on the root element.
 
 Typography: Fredoka (600/500) for headings and the wordmark, Nunito for everything else, both bundled through Fontsource variable packages so the Electron CSP needs no external font host. Shapes: radii 14/20/28px and full pills, no hard borders, soft pink-tinted shadows; primary buttons press down slightly (150ms) and stay still with reduced motion.
 
-The mochi mascot (`Mochi` in `packages/ui/src/mascot.tsx`) has moods hello, cheer, waiting, empty and sleepy. It is decorative and hidden from assistive technology, so no feature depends on it. Ticking a task off shows Mochi cheering beside the written confirmation and an Undo action; the confirmation text alone carries the meaning. The account setting to turn it off (PLT-06) is not implemented yet. Concept boards: https://claude.ai/artifact/1UB8xdJBB959BWmBcjcs7u
+The mochi mascot (`Mochi` in `packages/ui/src/mascot.tsx`) has moods hello, cheer, waiting, empty and sleepy. It is decorative and hidden from assistive technology, so no feature depends on it. Ticking a task off shows Mochi cheering beside the written confirmation and an Undo action; the confirmation text alone carries the meaning. **Settings → Appearance → Show Mochi** turns it off per account (PLT-06): `data-mascot="hidden"` on the root element hides every `.mochi-mascot` and My Day's speech bubble, keeping only the small brand logo. The look is cached on the device (`mochi-look` in local storage) so the next visit opens in it, and cleared on sign-out. Concept boards: https://claude.ai/artifact/1UB8xdJBB959BWmBcjcs7u
 
 ## Information architecture
 

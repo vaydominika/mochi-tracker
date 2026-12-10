@@ -9,6 +9,7 @@ import { Button } from "./components/button";
 import { PreferenceSelect, TimezonePicker } from "./components/preference-picker";
 import { TasksScreen } from "./tasks-screen";
 import { MyDayScreen } from "./my-day";
+import { applyLook } from "./look";
 
 type SettingsState = { status: "loading" } | { status: "error" } | { status: "ready"; settings: AccountSettings | null };
 
@@ -72,7 +73,7 @@ function PreferencesForm({ settings, onSave, onHome, embedded = false }: { setti
   </>;
 }
 
-function useSettings(client: AccountClient) {
+export function useSettings(client: AccountClient) {
   const [state, setState] = useState<SettingsState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const active = useRef(false);
@@ -80,7 +81,7 @@ function useSettings(client: AccountClient) {
     active.current = true;
     let current = true;
     void client.getSettings().then((settings) => {
-      if (current) { setState({ status: "ready", settings }); }
+      if (current) { setState({ status: "ready", settings }); if (settings) { applyLook(settings); } }
     }).catch(() => { if (current) { setState({ status: "error" }); } });
     return () => { current = false; active.current = false; };
   }, [client, attempt]);
@@ -89,6 +90,7 @@ function useSettings(client: AccountClient) {
     const settings = await client.saveSettings(preferences);
     if (!active.current) { return false; }
     setState({ status: "ready", settings });
+    applyLook(settings);
     return true;
   }
   function retry() { setState({ status: "loading" }); setAttempt((value) => value + 1); }

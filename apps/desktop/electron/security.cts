@@ -35,12 +35,19 @@ export function parseAccountCommand(input: unknown): DesktopAccountCommand {
       const preferences = record.preferences;
       if (exact("preferences") && preferences && typeof preferences === "object" && !Array.isArray(preferences)) {
         const fields = preferences as Record<string, unknown>;
-        if (Object.keys(fields).length === 3 && Object.keys(fields).every((key) => ["timezone", "weekStart", "dateFormat"].includes(key)) &&
+        const keys = Object.keys(fields);
+        if (["timezone", "weekStart", "dateFormat"].every((key) => keys.includes(key)) && keys.every((key) => ["timezone", "weekStart", "dateFormat", "showMascot", "appearance"].includes(key)) &&
           typeof fields.timezone === "string" && fields.timezone.length > 0 && fields.timezone.length <= 100 &&
           (fields.weekStart === 0 || fields.weekStart === 1) &&
-          (fields.dateFormat === "DD/MM/YYYY" || fields.dateFormat === "MM/DD/YYYY" || fields.dateFormat === "YYYY-MM-DD")) {
+          (fields.dateFormat === "DD/MM/YYYY" || fields.dateFormat === "MM/DD/YYYY" || fields.dateFormat === "YYYY-MM-DD") &&
+          (fields.showMascot === undefined || typeof fields.showMascot === "boolean") &&
+          (fields.appearance === undefined || fields.appearance === "system" || fields.appearance === "light" || fields.appearance === "dark")) {
           // Transport bounds only; the server owns timezone/domain validation.
-          return { action: "save-settings", preferences: { timezone: fields.timezone, weekStart: fields.weekStart, dateFormat: fields.dateFormat } };
+          return { action: "save-settings", preferences: {
+            timezone: fields.timezone, weekStart: fields.weekStart, dateFormat: fields.dateFormat,
+            ...(fields.showMascot === undefined ? {} : { showMascot: fields.showMascot }),
+            ...(fields.appearance === undefined ? {} : { appearance: fields.appearance }),
+          } };
         }
       }
       break;

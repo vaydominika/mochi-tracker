@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { Tabs } from "radix-ui";
 import type { AccountClient, AccountUser } from "@mochi/api-contracts";
 import { Button } from "./components/button";
@@ -9,6 +9,8 @@ import { GoogleSignInButton } from "./components/google-sign-in-button";
 import { Brand } from "./brand";
 import { Mochi } from "./mascot";
 import { PersonalSpace, PreferencesPanel } from "./personal-space";
+import { LookPanel } from "./look-panel";
+import { applyLook, restoreLook } from "./look";
 
 type Mode = "sign-in" | "sign-up" | "forgot" | "reset" | "verify" | "account" | "home" | "tasks";
 
@@ -34,6 +36,9 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
   const accountIdentity = useRef<string | null>(null);
   const accountRequest = useRef(0);
 
+  // Open in the last signed-in look until the account's synced settings arrive.
+  useLayoutEffect(() => { restoreLook(); }, []);
+
   useEffect(() => {
     let active = true;
     const fragment = new URLSearchParams(window.location.hash.slice(1));
@@ -49,6 +54,7 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
         const identityChanged = accountIdentity.current !== (account?.id ?? null);
         accountIdentity.current = account?.id ?? null;
         setUser(account);
+        if (!account) { applyLook(null); }
         if (initial || identityChanged) {
           setMode(linkToken && (action === "verify" || action === "reset") ? action : account ? (initial && manageAccount ? "account" : "home") : "sign-in");
         }
@@ -91,7 +97,7 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
   }
 
   async function signOut() {
-    await client.signOut(); accountRequest.current++; accountIdentity.current = null; setUser(null); navigate("sign-in");
+    await client.signOut(); applyLook(null); accountRequest.current++; accountIdentity.current = null; setUser(null); navigate("sign-in");
   }
 
   if (!loading && user && (mode === "home" || mode === "tasks")) {
@@ -175,7 +181,7 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
             {mode === "account" && user && <>
               <p className="account-intro account-email">Signed in as {user.email}</p>
               <Tabs.Root defaultValue="account" className="settings-tabs">
-                <Tabs.List aria-label="Settings"><Tabs.Trigger value="account">Account</Tabs.Trigger><Tabs.Trigger value="preferences">Preferences</Tabs.Trigger></Tabs.List>
+                <Tabs.List aria-label="Settings"><Tabs.Trigger value="account">Account</Tabs.Trigger><Tabs.Trigger value="preferences">Preferences</Tabs.Trigger><Tabs.Trigger value="appearance">Appearance</Tabs.Trigger></Tabs.List>
                 <Tabs.Content value="account">
               <Tabs.Root defaultValue="profile" className="account-tabs">
                 <Tabs.List aria-label="Account settings"><Tabs.Trigger value="profile">Profile</Tabs.Trigger><Tabs.Trigger value="email">Email</Tabs.Trigger><Tabs.Trigger value="password">Password</Tabs.Trigger></Tabs.List>
@@ -191,6 +197,7 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
               </Tabs.Root>
                 </Tabs.Content>
                 <Tabs.Content value="preferences"><PreferencesPanel key={user.id} client={client} onHome={() => { navigate("home"); }} /></Tabs.Content>
+                <Tabs.Content value="appearance"><LookPanel key={user.id} client={client} /></Tabs.Content>
               </Tabs.Root>
               <div className="account-links"><button onClick={() => { navigate("home"); }}>Back to My Day</button><button disabled={busy} onClick={() => { void run(signOut); }}>Sign out</button></div>
             </>}

@@ -11,8 +11,8 @@ export interface DesktopBridge {
 }
 
 export interface DesktopAccountUser { id: string; name: string; email: string; emailVerified: boolean; }
-export interface DesktopPreferences { timezone: string; weekStart: 0 | 1; dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD"; }
-export interface DesktopSettings extends DesktopPreferences { onboardingCompletedAt: string; }
+export interface DesktopPreferences { timezone: string; weekStart: 0 | 1; dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD"; showMascot?: boolean | undefined; appearance?: "system" | "light" | "dark" | undefined; }
+export interface DesktopSettings extends DesktopPreferences { showMascot: boolean; appearance: "system" | "light" | "dark"; onboardingCompletedAt: string; }
 export type DesktopAccountCommand =
   | { action: "tasks"; command: import("./tasks").TaskCommand }
   | { action: "get" | "get-settings" | "start-google-sign-in" | "sign-out" }
