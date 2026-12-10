@@ -40,7 +40,7 @@ Pastels are surfaces; text on them uses the matching deep shade (checked at 4.5:
 
 Typography: Fredoka (600/500) for headings and the wordmark, Nunito for everything else, both bundled through Fontsource variable packages so the Electron CSP needs no external font host. Shapes: radii 14/20/28px and full pills, no hard borders, soft pink-tinted shadows; primary buttons press down slightly (150ms) and stay still with reduced motion.
 
-The mochi mascot (`Mochi` in `packages/ui/src/mascot.tsx`) has moods hello, cheer, waiting, empty and sleepy. It is decorative and hidden from assistive technology, so no feature depends on it. The account setting to turn it off (PLT-06) is not implemented yet. Concept boards: https://claude.ai/artifact/1UB8xdJBB959BWmBcjcs7u
+The mochi mascot (`Mochi` in `packages/ui/src/mascot.tsx`) has moods hello, cheer, waiting, empty and sleepy. It is decorative and hidden from assistive technology, so no feature depends on it. Ticking a task off shows Mochi cheering beside the written confirmation and an Undo action; the confirmation text alone carries the meaning. The account setting to turn it off (PLT-06) is not implemented yet. Concept boards: https://claude.ai/artifact/1UB8xdJBB959BWmBcjcs7u
 
 ## Information architecture
 

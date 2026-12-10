@@ -296,6 +296,20 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .task-actions { display: flex; gap: 12px; }
 .task-actions button, .inline-action { min-height: 44px; padding: 0 6px; color: var(--primary); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .task-actions button:disabled { opacity: .5; }
+.task-check { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; margin: -10px -10px -10px -10px; border-radius: 999px; cursor: pointer; }
+.task-check svg { width: 28px; height: 28px; padding: 3px; border: 2px solid var(--accent); border-radius: 999px; background: var(--surface); transition: background 160ms, border-color 160ms; }
+.task-check path { fill: none; stroke: transparent; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.task-check:hover svg { border-color: var(--primary); background: var(--primary-soft); }
+.task-check[aria-checked="true"] svg { border-color: var(--primary); background: var(--primary); animation: task-check-pop 260ms cubic-bezier(.2, 0, 0, 1.4); }
+.task-check[aria-checked="true"] path { stroke: var(--primary-foreground); }
+.task-check:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.task-check[aria-disabled="true"] { cursor: wait; }
+.task-row.is-done .task-title { color: var(--muted-foreground); text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--accent); }
+.done-tag { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; background: var(--success-surface); color: var(--success); }
+.account-message.task-cheer { display: flex; align-items: center; gap: 12px; padding-block: 6px; }
+.task-cheer > .mochi-mascot { flex-shrink: 0; animation: mochi-hop 520ms cubic-bezier(.2, 0, 0, 1); }
+@keyframes task-check-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes mochi-hop { 0% { transform: translateY(0); } 35% { transform: translateY(-8px) rotate(-4deg); } 70% { transform: translateY(0) rotate(2deg); } 100% { transform: none; } }
 .task-pagination { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .task-pagination p { margin-right: auto; font-size: 14px; color: var(--muted-foreground); }
 .task-modal-overlay { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--foreground) 30%, transparent); }
@@ -327,8 +341,8 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
   .tasks-title > .mochi-mascot { display: none; }
   .task-toolbar { align-items: stretch; flex-direction: column; }
   .task-toolbar > button { align-self: flex-start; }
-  .task-row { flex-direction: column; gap: 10px; padding: 16px; }
-  .task-actions { align-self: flex-end; }
+  .task-row { flex-wrap: wrap; gap: 10px 16px; padding: 16px; }
+  .task-actions { flex-basis: 100%; justify-content: flex-end; }
   .task-filters { grid-template-columns: minmax(0, 1fr); }
   .task-modal { padding: 20px; }
   .task-due-fields { grid-template-columns: minmax(0, 1fr); }

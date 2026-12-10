@@ -9,7 +9,7 @@ export class TaskProblem extends Error {
 }
 const categorySelect = { id: true, name: true, color: true, icon: true, version: true } as const;
 const taskSelect = { id: true, title: true, notes: true, priority: true, version: true, archivedAt: true, createdAt: true,
-  category: { select: categorySelect }, occurrences: { where: { nominalKey: "once" }, take: 1, select: { id: true, dueDate: true, dueTime: true, timezone: true, dueAt: true, status: true } },
+  category: { select: categorySelect }, occurrences: { where: { nominalKey: "once" }, take: 1, select: { id: true, dueDate: true, dueTime: true, timezone: true, dueAt: true, status: true, completedAt: true } },
 } as const;
 type SelectedTask = Prisma.TaskGetPayload<{ select: typeof taskSelect }>;
 function publicTask(task: SelectedTask) {
@@ -17,7 +17,7 @@ function publicTask(task: SelectedTask) {
   if (!occurrence) { throw new Error("Task occurrence missing."); }
   return { id: task.id, title: task.title, notes: task.notes, priority: task.priority, category: task.category, version: task.version,
     archivedAt: task.archivedAt?.toISOString() ?? null, createdAt: task.createdAt.toISOString(),
-    occurrence: { ...occurrence, dueDate: occurrence.dueDate?.toISOString().slice(0, 10) ?? null, dueAt: occurrence.dueAt?.toISOString() ?? null },
+    occurrence: { ...occurrence, dueDate: occurrence.dueDate?.toISOString().slice(0, 10) ?? null, dueAt: occurrence.dueAt?.toISOString() ?? null, completedAt: occurrence.completedAt?.toISOString() ?? null },
   };
 }
 function missing(): never { throw new TaskProblem(404, "NOT_FOUND", "This item is unavailable."); }
@@ -42,7 +42,12 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       if (query.search) { where.OR = [{ title: { contains: query.search, mode: "insensitive" } }, { notes: { contains: query.search, mode: "insensitive" } }]; }
       if (query.category !== "all") { where.categoryId = query.category === "none" ? null : query.category; }
       if (query.priority !== "all") { where.priority = query.priority; }
-      if (query.schedule !== "all") { where.occurrences = { some: { nominalKey: "once", dueDate: query.schedule === "dated" ? { not: null } : null } }; }
+      if (query.schedule !== "all" || query.status !== "all") {
+        const occurrence: Prisma.TaskOccurrenceWhereInput = { nominalKey: "once" };
+        if (query.schedule !== "all") { occurrence.dueDate = query.schedule === "dated" ? { not: null } : null; }
+        if (query.status !== "all") { occurrence.status = query.status; }
+        where.occurrences = { some: occurrence };
+      }
       const orderBy: Prisma.TaskOrderByWithRelationInput[] = query.sort === "title" ? [{ title: "asc" }, { id: "asc" }] : query.sort === "priority" ? [{ priorityRank: "desc" }, { createdAt: "desc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "asc" }];
       const [tasks, total] = await Promise.all([tx.task.findMany({ where, select: taskSelect, orderBy, take: 30, skip: query.page * 30 }), tx.task.count({ where })]);
       return { kind: "tasks", tasks: tasks.map(publicTask), total, page: query.page, pageSize: 30 };
@@ -95,6 +100,14 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       return { kind: "task", task: publicTask(await getTask(command.id)) };
     }
     const current = await getTask(command.id);
+    if (command.kind === "complete-task") {
+      // Idempotent by target state: a repeated or concurrent request keeps the
+      // first completion time instead of creating or moving a completion.
+      const status = command.completed ? "completed" : "pending";
+      if (current.occurrences[0]?.status === status) { return { kind: "task", task: publicTask(current) }; }
+      await tx.taskOccurrence.update({ where: { taskId_nominalKey: { taskId: command.id, nominalKey: "once" }, userId }, data: { status, completedAt: command.completed ? new Date() : null } });
+      return { kind: "task", task: publicTask(await getTask(command.id)) };
+    }
     if (command.kind === "archive-task") {
       if (Boolean(current.archivedAt) === command.archived) { return { kind: "task", task: publicTask(current) }; }
       if (current.version !== command.version) { stale(); }

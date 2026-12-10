@@ -67,8 +67,10 @@ model TaskOccurrence {
   timezone    String?
   dueAt       DateTime?
   status      String @default("pending")
+  completedAt DateTime?
   @@unique([taskId, nominalKey])
   @@index([userId, dueDate])
+  @@index([userId, status])
 }
 
 // Content-free command receipts prevent duplicate creation after retries,

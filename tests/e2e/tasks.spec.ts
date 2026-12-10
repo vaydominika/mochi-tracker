@@ -92,6 +92,72 @@ test("creation retries, stale edits, archive/restore and physical deletion prese
   } finally { await owner.context.dispose(); }
 });
 
+test("completing a task is owner scoped, idempotent, undoable and keeps the task definition", async () => {
+  const a = await verifiedAccount(); const b = await verifiedAccount();
+  try {
+    const task = await createTask(a.context, { dueDate: "2026-12-10", dueTime: "08:30", timezone: "Europe/Budapest" });
+    expect(task.occurrence.status).toBe("pending"); expect(task.occurrence.completedAt).toBeNull();
+    expect((await call(b.context, { kind: "complete-task", id: task.id, completed: true })).status()).toBe(404);
+    const command = { kind: "complete-task", id: task.id, completed: true };
+    const responses = await Promise.all([call(a.context, command), call(a.context, command)]);
+    expect(responses.map((response) => response.status())).toEqual([200, 200]);
+    const done: TaskRecord[] = await Promise.all(responses.map(async (response) => (await response.json()).task));
+    expect(done[0]!.occurrence.status).toBe("completed"); expect(done[0]!.occurrence.id).toBe(task.occurrence.id);
+    expect(done[0]!.occurrence.completedAt).not.toBeNull(); expect(done[1]!.occurrence.completedAt).toBe(done[0]!.occurrence.completedAt);
+    expect(done[0]!.version).toBe(task.version);
+    const replay: TaskRecord = (await (await call(a.context, command)).json()).task;
+    expect(replay.occurrence.completedAt).toBe(done[0]!.occurrence.completedAt);
+    const list = async (status: "all" | "pending" | "completed") => (await (await call(a.context, { kind: "list-tasks", query: { ...defaultTaskQuery, status } })).json()).tasks.map((row: TaskRecord) => row.id);
+    expect(await list("completed")).toEqual([task.id]); expect(await list("pending")).toEqual([]); expect(await list("all")).toEqual([task.id]);
+    expect((await (await call(b.context, { kind: "list-tasks", query: { ...defaultTaskQuery, status: "completed" } })).json()).tasks).toEqual([]);
+    // An edit with the unchanged version still succeeds, and editing does not undo completion.
+    const edited: TaskRecord = (await (await call(a.context, { kind: "update-task", id: task.id, version: task.version, draft: { ...draft, title: "Plan a quiet dinner" } })).json()).task;
+    expect(edited.occurrence.status).toBe("completed");
+    const undone: TaskRecord = (await (await call(a.context, { kind: "complete-task", id: task.id, completed: false })).json()).task;
+    expect(undone.occurrence.status).toBe("pending"); expect(undone.occurrence.completedAt).toBeNull(); expect(undone.occurrence.id).toBe(task.occurrence.id);
+    expect(await list("pending")).toEqual([task.id]);
+    const database = await testDatabase();
+    try {
+      await expect(database.query('UPDATE "TaskOccurrence" SET status=$1 WHERE id=$2', ["completed", task.occurrence.id])).rejects.toMatchObject({ code: "23514" });
+      await expect(database.query('UPDATE "TaskOccurrence" SET status=$1, "completedAt"=NOW() WHERE id=$2', ["skipped", task.occurrence.id])).rejects.toMatchObject({ code: "23514" });
+    } finally { await database.end(); }
+  } finally { await a.context.dispose(); await b.context.dispose(); }
+});
+
+test("ticking a task off in the UI cheers, keeps focus and can be undone", async ({ page }) => {
+  const owner = await verifiedAccount();
+  await owner.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
+  await createTask(owner.context);
+  await page.context().addCookies((await owner.context.storageState()).cookies);
+  try {
+    await page.goto("/"); await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    const check = page.getByRole("checkbox", { name: "Done: Plan dinner", exact: true });
+    await expect(check).not.toBeChecked();
+    await check.focus(); await page.keyboard.press("Space");
+    await expect(check).toBeChecked(); await expect(check).toBeFocused();
+    const status = page.getByRole("main").getByRole("status");
+    await expect(status).toContainText("Nicely done! “Plan dinner” is ticked off.");
+    await expect(page.getByRole("listitem").filter({ hasText: "Plan dinner" })).toContainText("Done");
+    await page.screenshot({ path: test.info().outputPath("task-done.png") });
+    await page.reload(); await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "Done: Plan dinner", exact: true })).toBeChecked();
+    await page.getByRole("checkbox", { name: "Done: Plan dinner", exact: true }).click();
+    await expect(page.getByRole("main").getByRole("status")).toContainText("“Plan dinner” is back on your list.");
+    await page.getByRole("checkbox", { name: "Done: Plan dinner", exact: true }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "Done: Plan dinner", exact: true })).not.toBeChecked();
+    await page.getByRole("checkbox", { name: "Done: Plan dinner", exact: true }).click();
+    await page.getByRole("button", { name: "Filters and sorting", exact: true }).click();
+    // Let the disclosure finish expanding so the picker opens where it was clicked.
+    await expect(page.locator(".account-disclosure-content[data-state=open]")).toHaveCSS("opacity", "1");
+    await choosePreference(page, "Filter status", "Still to do");
+    await expect(page.getByRole("heading", { name: "No tasks match these filters.", exact: true })).toBeVisible();
+    await choosePreference(page, "Filter status", "Done");
+    await expect(page.getByRole("checkbox", { name: "Done: Plan dinner", exact: true })).toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  } finally { await owner.context.dispose(); }
+});
+
 test("search/filter/sort/pagination and category changes remain owner scoped", async () => {
   const owner = await verifiedAccount();
   try {
