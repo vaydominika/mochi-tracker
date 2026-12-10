@@ -7,13 +7,23 @@ export function canonicalTimezone(value: string): string | null {
   catch { return null; }
 }
 
+export const appearanceSchema = z.enum(["system", "light", "dark"]);
+export type Appearance = z.infer<typeof appearanceSchema>;
+
+/** The look of the space: synced per account (PLT-06, SYS-06). Omitted fields keep their saved value. */
+export const lookSchema = z.object({ showMascot: z.boolean(), appearance: appearanceSchema });
+export type Look = z.infer<typeof lookSchema>;
+export const defaultLook: Look = { showMascot: true, appearance: "system" };
+
 export const preferencesSchema = z.object({
   timezone: z.string().trim().min(1).max(100).refine((value) => canonicalTimezone(value) !== null, "Choose a valid timezone.").transform((value) => canonicalTimezone(value)!),
   weekStart: z.union([z.literal(0), z.literal(1)]),
   dateFormat: z.enum(["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"]),
+  showMascot: lookSchema.shape.showMascot.optional(),
+  appearance: appearanceSchema.optional(),
 }).strict();
 export type Preferences = z.infer<typeof preferencesSchema>;
-export const accountSettingsSchema = preferencesSchema.extend({ onboardingCompletedAt: z.iso.datetime() });
+export const accountSettingsSchema = preferencesSchema.extend({ ...lookSchema.shape, onboardingCompletedAt: z.iso.datetime() });
 export const settingsResponseSchema = z.object({ settings: accountSettingsSchema.nullable() }).strict();
 export type AccountSettings = z.infer<typeof accountSettingsSchema>;
 

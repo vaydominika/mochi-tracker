@@ -106,6 +106,8 @@ model UserSettings {
   timezone              String   @default("UTC")
   weekStart             Int      @default(1)
   dateFormat            String   @default("DD/MM/YYYY")
+  showMascot            Boolean  @default(true)
+  appearance            String   @default("system")
   onboardingCompletedAt DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }

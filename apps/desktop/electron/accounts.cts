@@ -79,7 +79,7 @@ export function createDesktopAccounts() {
           const data: { settings: DesktopSettings | null } = await response.json();
           // No owner identifiers, session data or arbitrary server fields cross IPC.
           const settings = data.settings;
-          return { ok: true, settings: settings ? { timezone: settings.timezone, weekStart: settings.weekStart, dateFormat: settings.dateFormat, onboardingCompletedAt: settings.onboardingCompletedAt } : null };
+          return { ok: true, settings: settings ? { timezone: settings.timezone, weekStart: settings.weekStart, dateFormat: settings.dateFormat, showMascot: settings.showMascot, appearance: settings.appearance, onboardingCompletedAt: settings.onboardingCompletedAt } : null };
         }
         case "sign-up": {
           const result = await sdk.signUp.email({ name: command.name, email: command.email, password: command.password });

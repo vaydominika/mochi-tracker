@@ -40,7 +40,7 @@ test("two owners have separate settings; repeated saves preserve setup and one r
     expect(saved.status()).toBe(200);
     const first = await saved.json();
     expect(first.settings.timezone).toBe("Europe/Budapest");
-    expect(Object.keys(first.settings).sort()).toEqual(["dateFormat", "onboardingCompletedAt", "timezone", "weekStart"]);
+    expect(Object.keys(first.settings).sort()).toEqual(["appearance", "dateFormat", "onboardingCompletedAt", "showMascot", "timezone", "weekStart"]);
     expect(await (await b.context.get(`/api/v1/settings?userId=${a.id}`)).json()).toEqual({ settings: null });
     expect((await b.context.put("/api/v1/settings", { data: { ...defaults, userId: a.id } })).status()).toBe(400);
     expect((await b.context.put(`/api/v1/settings?userId=${a.id}`, { data: { ...defaults, timezone: "America/New_York", weekStart: 0 } })).status()).toBe(200);

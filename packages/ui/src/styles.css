@@ -3,80 +3,53 @@
 @source "../../../apps";
 
 :root {
-  color-scheme: light;
-  /* Sweets on rice milk: pastels are surfaces; text on them uses the matching deep shade. */
-  --background: #fbf7f2;
-  --foreground: #4a403b;
-  --surface: #ffffff;
-  --muted: #f4ede5;
-  --muted-foreground: #70645d;
-  --primary: #b8496f;
-  --primary-hover: #a13f61;
-  --primary-press: #8e3355;
-  --primary-foreground: #ffffff;
-  --primary-soft: #f9dde5;
-  --primary-soft-foreground: #7e2f4f;
-  --border: #efe7dc;
-  --ring: #b8496f;
-  --accent: #f2b8c8;
-  --accent-soft: #f9dde5;
-  --success: #4d6a44;
-  --warning: #86601c;
-  --warning-surface: #fcf0d4;
-  --error: #8a332a;
-  --error-surface: #faeeeb;
-  --error-border: #e8c6bf;
-  --success-surface: #f3f7ec;
-  --success-border: #e6efda;
-  --taro-surface: #eee6f8;
-  --taro-foreground: #68559a;
-  --shadow-soft: 0 8px 28px rgb(184 73 111 / 0.08);
-  --shadow-lifted: 0 20px 50px rgb(120 60 80 / 0.18);
-  --mochi-body: #ffffff;
+  /* Each token is light-dark(day, night). Day is sweets on rice milk: pastels are
+     surfaces; text on them uses the matching deep shade. Night is strawberry milk
+     by lamplight: a warm cocoa night, never pure black. The appearance setting
+     pins one of them; otherwise the device's own preference decides. */
+  color-scheme: light dark;
+  --background: light-dark(#fbf7f2, #241d20);
+  --foreground: light-dark(#4a403b, #f6ecef);
+  --surface: light-dark(#ffffff, #33292d);
+  --muted: light-dark(#f4ede5, #3d3236);
+  --muted-foreground: light-dark(#70645d, #bfafb4);
+  --primary: light-dark(#b8496f, #f08cab);
+  --primary-hover: light-dark(#a13f61, #f4a3bc);
+  --primary-press: light-dark(#8e3355, #b8496f);
+  --primary-foreground: light-dark(#ffffff, #2a1a20);
+  --primary-soft: light-dark(#f9dde5, #4a2c38);
+  --primary-soft-foreground: light-dark(#7e2f4f, #f5b8cb);
+  --border: light-dark(#efe7dc, #4a3d42);
+  --ring: light-dark(#b8496f, #f08cab);
+  --accent: light-dark(#f2b8c8, #c77d95);
+  --accent-soft: light-dark(#f9dde5, #4a2c38);
+  --success: light-dark(#4d6a44, #b9d6a4);
+  --warning: light-dark(#86601c, #edcb85);
+  --warning-surface: light-dark(#fcf0d4, #43381f);
+  --error: light-dark(#8a332a, #f2a59a);
+  --error-surface: light-dark(#faeeeb, #4a2724);
+  --error-border: light-dark(#e8c6bf, #6b3a34);
+  --success-surface: light-dark(#f3f7ec, #2e3a2b);
+  --success-border: light-dark(#e6efda, #3c4c38);
+  --taro-surface: light-dark(#eee6f8, #383049);
+  --taro-foreground: light-dark(#68559a, #cfc2ee);
+  --shadow-soft: 0 8px 28px light-dark(rgb(184 73 111 / 0.08), rgb(0 0 0 / 0.25));
+  --shadow-lifted: 0 20px 50px light-dark(rgb(120 60 80 / 0.18), rgb(0 0 0 / 0.45));
+  --mochi-body: light-dark(#ffffff, #f6ecef);
   --mochi-outline: #f2b8c8;
   --mochi-cheek: #f7c6d3;
-  --mochi-ink: #4a403b;
+  --mochi-ink: light-dark(#4a403b, #3a2a30);
   --mochi-leaf: #9bbf84;
   --mochi-zz: #9c8bc4;
   --font-body: "Nunito Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "Fredoka Variable", "Nunito Variable", "Segoe UI", sans-serif;
 }
-
-/* Strawberry milk by lamplight: a warm cocoa night, never pure black. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --background: #241d20;
-    --foreground: #f6ecef;
-    --surface: #33292d;
-    --muted: #3d3236;
-    --muted-foreground: #bfafb4;
-    --primary: #f08cab;
-    --primary-hover: #f4a3bc;
-    --primary-press: #b8496f;
-    --primary-foreground: #2a1a20;
-    --primary-soft: #4a2c38;
-    --primary-soft-foreground: #f5b8cb;
-    --border: #4a3d42;
-    --ring: #f08cab;
-    --accent: #c77d95;
-    --accent-soft: #4a2c38;
-    --success: #b9d6a4;
-    --warning: #edcb85;
-    --warning-surface: #43381f;
-    --error: #f2a59a;
-    --error-surface: #4a2724;
-    --error-border: #6b3a34;
-    --success-surface: #2e3a2b;
-    --success-border: #3c4c38;
-    --taro-surface: #383049;
-    --taro-foreground: #cfc2ee;
-    --shadow-soft: 0 8px 28px rgb(0 0 0 / 0.25);
-    --shadow-lifted: 0 20px 50px rgb(0 0 0 / 0.45);
-    --mochi-body: #f6ecef;
-    --mochi-ink: #3a2a30;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+/* The mascot switch (PLT-06). Mochi is decorative, so hiding it removes nothing
+   people rely on; the small logo in the brand bar stays as the app's mark. */
+:root[data-mascot="hidden"] .mochi-mascot:not(.brand-mark),
+:root[data-mascot="hidden"] .my-day-mochi { display: none; }
 
 @theme inline {
   --color-background: var(--background);
@@ -232,6 +205,41 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .preferences-preview span { font-size: 13px; font-weight: 700; }
 .preferences-preview strong { font-family: var(--font-display); font-size: 26px; line-height: 1.4; font-weight: 500; font-variant-numeric: tabular-nums; }
 .preferences-timezone .field-help { margin-bottom: 0; }
+/* Appearance tab: the Mochi switch and the light / dark / device choice. */
+.look-panel { display: grid; gap: 16px; }
+.look-mascot { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--primary-soft); color: var(--primary-soft-foreground); border-radius: 22px; }
+.look-mascot > .mochi-mascot { flex-shrink: 0; }
+.look-mascot-text { flex: 1; min-width: 0; }
+.look-mascot-text label { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--foreground); }
+.look-mascot-text .field-help { margin: 2px 0 0; color: inherit; }
+.look-switch { position: relative; flex-shrink: 0; width: 52px; height: 30px; padding: 3px; border-radius: 999px; background: var(--border); cursor: pointer; transition: background 160ms ease; }
+.look-switch[data-state="checked"] { background: var(--primary); }
+.look-switch:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.look-switch:disabled { opacity: .6; cursor: default; }
+.look-switch-thumb { display: block; width: 24px; height: 24px; border-radius: 999px; background: var(--surface); box-shadow: 0 2px 6px rgb(0 0 0 / 0.18); transition: transform 160ms cubic-bezier(.2, 0, 0, 1); }
+.look-switch-thumb[data-state="checked"] { transform: translateX(22px); }
+.look-appearance { min-width: 0; padding: 0; margin: 0; border: 0; }
+.look-appearance legend { margin-bottom: 8px; font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+.look-options { display: grid; gap: 8px; }
+.look-option { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 10px 16px; text-align: left; background: var(--surface); border: 2px solid var(--border); border-radius: 20px; cursor: pointer; transition: border-color 120ms ease, background 120ms ease; }
+.look-option:hover { border-color: var(--accent); }
+.look-option[data-state="checked"] { border-color: var(--primary); background: var(--primary-soft); }
+.look-option:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.look-option:disabled { cursor: default; }
+.look-option-text { display: grid; flex: 1; min-width: 0; }
+.look-option-label { font-weight: 800; color: var(--foreground); }
+.look-option-help { font-size: 13px; color: var(--muted-foreground); }
+.look-option-check { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font-size: 14px; font-weight: 800; }
+/* Fixed swatch colours: each previews its own mode whatever mode is showing. */
+.look-swatch { display: flex; flex-shrink: 0; gap: 3px; padding: 6px; border-radius: 14px; border: 1px solid rgb(0 0 0 / 0.08); }
+.look-swatch span { width: 10px; height: 26px; border-radius: 999px; }
+.look-swatch-light { background: #fbf7f2; }
+.look-swatch-light span:nth-child(1) { background: #b8496f; } .look-swatch-light span:nth-child(2) { background: #f9dde5; } .look-swatch-light span:nth-child(3) { background: #ffffff; }
+.look-swatch-dark { background: #241d20; }
+.look-swatch-dark span:nth-child(1) { background: #f08cab; } .look-swatch-dark span:nth-child(2) { background: #4a2c38; } .look-swatch-dark span:nth-child(3) { background: #33292d; }
+.look-swatch-system { background: linear-gradient(135deg, #fbf7f2 50%, #241d20 50%); }
+.look-swatch-system span:nth-child(1) { background: #b8496f; } .look-swatch-system span:nth-child(2) { background: #f2b8c8; } .look-swatch-system span:nth-child(3) { background: #f08cab; }
+@media (prefers-reduced-motion: reduce) { .look-switch, .look-switch-thumb, .look-option { transition: none; } }
 .preferences-actions { margin-top: 0; }
 .preferences-footnote { margin: 14px 0 0; }
 .header-account { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 55%; }
@@ -248,6 +256,7 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .settings-tabs > [role="tablist"] > [role="tab"], .task-tabs [role="tab"] { min-height: 40px; padding: 0 20px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--muted-foreground); }
 .settings-tabs > [role="tablist"] > [role="tab"][data-state="active"], .task-tabs [role="tab"][data-state="active"] { background: var(--surface); color: var(--foreground); font-weight: 800; box-shadow: var(--shadow-soft); }
 .settings-tabs > [role="tablist"] > [role="tab"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 4px; }
+@media (max-width: 560px) { .settings-tabs > [role="tablist"] { width: 100%; } .settings-tabs > [role="tablist"] > [role="tab"] { flex: 1; min-width: 0; padding: 0 8px; } }
 @media (max-width: 380px) { .preferences-pair { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 .sign-in-code-input { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .account-handoff-actions { display: flex; margin-top: 16px; }
@@ -273,9 +282,8 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .account-card .verification-resend { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 10px; }
 .verification-resend .account-field { min-width: 0; }
 .verification-resend input, .verification-resend > button { height: 48px; }
-.google-sign-in { width: 100%; margin-top: 16px; gap: 10px; background: #ffffff; border: 1px solid #747775; color: #1f1f1f; font-family: "Google Sans", var(--font-body); font-weight: 500; }
-.google-sign-in:hover { background: #f8f8f8; }
-@media (prefers-color-scheme: dark) { .google-sign-in { background: #131314; border-color: #8e918f; color: #e3e3e3; } .google-sign-in:hover { background: #1f1f20; } }
+.google-sign-in { width: 100%; margin-top: 16px; gap: 10px; background: light-dark(#ffffff, #131314); border: 1px solid light-dark(#747775, #8e918f); color: light-dark(#1f1f1f, #e3e3e3); font-family: "Google Sans", var(--font-body); font-weight: 500; }
+.google-sign-in:hover { background: light-dark(#f8f8f8, #1f1f20); }
 .google-sign-in svg { flex-shrink: 0; }
 .account-footer { text-align: center; padding: 0 24px 20px; color: var(--muted-foreground); font-size: 13px; }
 .account-email { overflow-wrap: anywhere; }

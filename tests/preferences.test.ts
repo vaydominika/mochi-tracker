@@ -36,3 +36,17 @@ test("desktop preferences commands bound the payload and cannot select an owner"
     assert.throws(() => parseAccountCommand(input));
   }
 });
+
+test("the look is optional on save, exact when given, and crosses desktop IPC only as booleans and known choices", () => {
+  const look = { ...preferences, showMascot: false, appearance: "dark" } as const;
+  assert.deepEqual(preferencesSchema.parse(look), look);
+  assert.equal(preferencesSchema.parse(preferences).showMascot, undefined);
+  for (const input of [{ ...preferences, showMascot: "false" }, { ...preferences, showMascot: null }, { ...preferences, appearance: "sepia" }, { ...preferences, appearance: "" }, { ...preferences, mascot: false }]) {
+    assert.equal(preferencesSchema.safeParse(input).success, false);
+  }
+  assert.deepEqual(parseAccountCommand({ action: "save-settings", preferences: look }), { action: "save-settings", preferences: look });
+  assert.deepEqual(parseAccountCommand({ action: "save-settings", preferences: { ...preferences, appearance: "system" } }), { action: "save-settings", preferences: { ...preferences, appearance: "system" } });
+  for (const input of [{ ...preferences, showMascot: 0 }, { ...preferences, appearance: "sepia" }, { ...preferences, theme: "dark" }, { timezone: "UTC", showMascot: true }]) {
+    assert.throws(() => parseAccountCommand({ action: "save-settings", preferences: input }));
+  }
+});
