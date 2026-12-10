@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { AccountApplication } from "@mochi/ui";
 import { desktopAccountClient } from "./account-client";
 import type { DesktopRuntime } from "@mochi/api-contracts";
+import "@fontsource-variable/nunito";
+import "@fontsource-variable/fredoka";
 import "@mochi/ui/styles.css";
 
 function DesktopApp() {

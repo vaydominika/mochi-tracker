@@ -22,19 +22,25 @@ Google sign-in uses a clearly labelled **Continue with Google** button with the 
 
 The browser handoff card separates its code field and **Open Mochi** action by 16px. Long codes display an ellipsis without truncating the underlying value; focusing the read-only field selects the complete code for copying.
 
-## Candidate palette and typography
+## Palette and typography
 
-| Token family | Candidate | Use |
-|---|---|---|
-| Rice Milk | #F8F5EF | Light canvas |
-| Sakura | #EFC6D1 | Decorative accent |
-| Matcha | #C5D5B5 | Soft accent/completion background |
-| Taro | #D4C7E9 | Secondary accent |
-| Sesame | #49433F | Dark foreground |
-| Surface | #FFFFFF | Cards, dialogs |
-| Strong accent | #456344 | Candidate primary button background |
+Approved visual direction (December 2026): soft, cute and calm, "sweets on rice milk". Strawberry pink leads everywhere; the mochi mascot appears throughout; dark mode follows the device setting.
 
-Pastels are surface accents, not small foreground text or the sole status indicator. Validate all semantic foreground/background pairs, focus rings and disabled states before approval. Use semantic CSS variables (`background`, `foreground`, `surface`, `muted`, `primary`, `primary-foreground`, `border`, `focus`, `success`, `warning`, `destructive`) rather than palette hex values in components. Dark theme later; define semantic mappings separately, not inverted colors. Candidate typography: readable rounded sans or system sans; no font dependency before approval. Type scale 12/14/16/20/24/32px, body 14–16, comfortable line height. Spacing base 4px; radii 8/12/16px; restrained shadows; subtle motion 120–200ms, reduced-motion alternative. All numbers are proposals.
+| Token family | Light | Dark | Use |
+|---|---|---|---|
+| Rice milk / night | #FBF7F2 | #241D20 | Canvas (`background`) |
+| Surface | #FFFFFF | #33292D | Cards, dialogs |
+| Sesame | #4A403B / #70645D | #F6ECEF / #BFAFB4 | Text / quiet text |
+| Strawberry | #B8496F on #F9DDE5 | #F08CAB on #4A2C38 | `primary` buttons and soft secondary surfaces |
+| Matcha | #4D6A44 on #F3F7EC | #B9D6A4 on #2E3A2B | Done, success, category colour |
+| Taro | #68559A on #EEE6F8 | #CFC2EE on #383049 | Category colour |
+| Kinako | #86601C on #FCF0D4 | #EDCB85 on #43381F | Warning, high priority, "Still waiting" |
+
+Pastels are surfaces; text on them uses the matching deep shade (checked at 4.5:1 or better). Kinako replaces red for anything late, which is called "Still waiting", never "Overdue". Use the semantic CSS variables in `packages/ui/src/styles.css`, not palette hex values, in components. Dark mode is a separate semantic mapping, a warm cocoa night rather than inverted colours; a manual Appearance setting is a later story.
+
+Typography: Fredoka (600/500) for headings and the wordmark, Nunito for everything else, both bundled through Fontsource variable packages so the Electron CSP needs no external font host. Shapes: radii 14/20/28px and full pills, no hard borders, soft pink-tinted shadows; primary buttons press down slightly (150ms) and stay still with reduced motion.
+
+The mochi mascot (`Mochi` in `packages/ui/src/mascot.tsx`) has moods hello, cheer, waiting, empty and sleepy. It is decorative and hidden from assistive technology, so no feature depends on it. The account setting to turn it off (PLT-06) is not implemented yet. Concept boards: https://claude.ai/artifact/1UB8xdJBB959BWmBcjcs7u
 
 ## Information architecture
 

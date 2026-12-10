@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatPreferenceDate, formatPreferenceTime, preferencesSchema, suggestedPreferences, type AccountClient, type AccountSettings, type AccountUser, type Preferences } from "@mochi/api-contracts";
 import { Brand } from "./brand";
+import { Mochi } from "./mascot";
 import { HeaderAccount } from "./header-account";
 import { Button } from "./components/button";
 import { FoundationScreen } from "./foundation-screen";
@@ -131,7 +132,7 @@ export function PersonalSpace({ client, user, view, apiBaseUrl, onSettings, onHo
     <a className="skip-link" href="#preferences-content">Skip to content</a>
     <header className="brand-bar"><Brand /><HeaderAccount name={user.name} onSettings={onSettings} /></header>
     <main id="preferences-content" className="account-main preferences-main">
-      <section className="account-card preferences-card" aria-labelledby="preferences-heading"><span className="note-tab" aria-hidden="true" /><h1 id="preferences-heading">{heading}</h1>{content}</section>
+      <section className="account-card preferences-card" aria-labelledby="preferences-heading"><Mochi className="account-mascot" mood="hello" size={88} /><h1 id="preferences-heading">{heading}</h1>{content}</section>
     </main>
     <footer className="account-footer">Life happens. Mochi remembers.</footer>
   </div>;

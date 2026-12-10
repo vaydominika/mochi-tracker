@@ -5,12 +5,12 @@ import { cn } from "../lib/utils";
 
 // shadcn/ui-style source-owned primitive, shared by both clients.
 const buttonVariants = cva(
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-bold transition-[background-color,transform,box-shadow] duration-150 active:scale-[.97] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: "border border-border bg-surface text-foreground hover:bg-muted",
+        default: "bg-primary text-primary-foreground shadow-[0_4px_0_var(--primary-press)] hover:bg-[var(--primary-hover)] active:shadow-[0_2px_0_var(--primary-press)]",
+        outline: "bg-[var(--primary-soft)] text-[var(--primary-soft-foreground)] hover:brightness-[.97]",
       },
     },
     defaultVariants: { variant: "default" },

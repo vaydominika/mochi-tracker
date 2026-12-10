@@ -5,6 +5,7 @@ import { checkServer, formatPreferenceDate, type Preferences } from "@mochi/api-
 import { Button } from "./components/button";
 import { Brand } from "./brand";
 import { HeaderAccount } from "./header-account";
+import { Mochi } from "./mascot";
 
 export interface FoundationScreenProps {
   apiBaseUrl?: string;
@@ -15,6 +16,14 @@ export interface FoundationScreenProps {
   onHome?: (() => void) | undefined;
   activeView?: "home" | "tasks";
   children?: ReactNode;
+}
+
+function DayIcon() {
+  return <svg className="rail-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" /></svg>;
+}
+
+function TasksIcon() {
+  return <svg className="rail-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1.5" /><circle cx="4.5" cy="12" r="1.5" /><circle cx="4.5" cy="18" r="1.5" /></svg>;
 }
 
 export function FoundationScreen({ apiBaseUrl = "", accountName, onSettings, preferences, onTasks, onHome, activeView = "home", children }: FoundationScreenProps) {
@@ -55,8 +64,8 @@ export function FoundationScreen({ apiBaseUrl = "", accountName, onSettings, pre
 
       <div className="workspace">
         <aside className="workspace-rail" aria-label="Your space">
-          {activeView === "home" ? <span className="rail-current" aria-current="page"><span aria-hidden="true">◒</span> My Day</span> : <button className="workspace-nav-item" onClick={onHome}>My Day</button>}
-          {onTasks && (activeView === "tasks" ? <span className="rail-current" aria-current="page">Tasks</span> : <button className="workspace-nav-item" onClick={onTasks}>Tasks</button>)}
+          {activeView === "home" ? <span className="rail-current" aria-current="page"><DayIcon /> My Day</span> : <button className="workspace-nav-item" onClick={onHome}><DayIcon /> My Day</button>}
+          {onTasks && (activeView === "tasks" ? <span className="rail-current" aria-current="page"><TasksIcon /> Tasks</span> : <button className="workspace-nav-item" onClick={onTasks}><TasksIcon /> Tasks</button>)}
           <p className="rail-note">Life happens.<br />Mochi remembers.</p>
         </aside>
 
@@ -69,8 +78,7 @@ export function FoundationScreen({ apiBaseUrl = "", accountName, onSettings, pre
           </div>
 
           <section className="welcome-note" aria-labelledby="welcome-title">
-            <span className="note-tab" aria-hidden="true" />
-            <span className="note-symbol" aria-hidden="true">✳</span>
+            <Mochi className="note-symbol" mood="hello" size={96} />
             <h2 id="welcome-title">Your space is taking shape.</h2>
             <p>Mochi is getting ready to hold your tasks, routines and little things to remember.</p>
             <p className="note-postscript">One small thing at a time.</p>
