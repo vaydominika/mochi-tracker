@@ -37,3 +37,14 @@ test("task IPC commands are bounded, fixed-purpose and cannot inject owners", ()
   assert.deepEqual(parseAccountCommand({ action: "tasks", command }), { action: "tasks", command });
   for (const value of [{ action: "tasks", url: "https://evil.test", command }, { action: "tasks", command: { ...command, userId: "forged" } }, { action: "tasks", command: { ...command, draft: { ...draft, userId: "forged" } } }, { action: "tasks", command: { kind: "fetch", url: "https://evil.test" } }, { action: "tasks", command: { ...command, draft: { ...draft, notes: "x".repeat(25000) } } }]) { assert.throws(() => parseAccountCommand(value)); }
 });
+test("My Day and reschedule commands accept only their own fields", () => {
+  const id = randomUUID();
+  assert.equal(taskCommandSchema.safeParse({ kind: "my-day" }).success, true);
+  assert.equal(taskCommandSchema.safeParse({ kind: "reschedule-task", id, version: 1, dueDate: "2026-12-10" }).success, true);
+  for (const value of [{ kind: "my-day", timezone: "UTC" }, { kind: "my-day", date: "2026-12-10" }, { kind: "reschedule-task", id, version: 1, dueDate: "2026-02-30" }, { kind: "reschedule-task", id, version: 1, dueDate: "2101-01-01" }, { kind: "reschedule-task", id, version: 1, dueDate: "2026-12-10", dueTime: "09:00" }, { kind: "reschedule-task", id, version: 1, dueDate: "2026-12-10", userId: "forged" }]) {
+    assert.equal(taskCommandSchema.safeParse(value).success, false);
+  }
+  assert.deepEqual(parseAccountCommand({ action: "tasks", command: { kind: "my-day" } }), { action: "tasks", command: { kind: "my-day" } });
+  assert.throws(() => parseAccountCommand({ action: "tasks", command: { kind: "my-day", userId: "forged" } }));
+  assert.throws(() => parseAccountCommand({ action: "tasks", command: { kind: "reschedule-task", id, version: 1, dueDate: "2026-12-10", timezone: "UTC" } }));
+});

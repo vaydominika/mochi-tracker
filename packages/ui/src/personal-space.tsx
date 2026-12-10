@@ -6,9 +6,9 @@ import { Brand } from "./brand";
 import { Mochi } from "./mascot";
 import { HeaderAccount } from "./header-account";
 import { Button } from "./components/button";
-import { FoundationScreen } from "./foundation-screen";
 import { PreferenceSelect, TimezonePicker } from "./components/preference-picker";
 import { TasksScreen } from "./tasks-screen";
+import { MyDayScreen } from "./my-day";
 
 type SettingsState = { status: "loading" } | { status: "error" } | { status: "ready"; settings: AccountSettings | null };
 
@@ -113,7 +113,7 @@ export function PersonalSpace({ client, user, view, apiBaseUrl, onSettings, onHo
   const { state, save, retry } = useSettings(client);
 
   if (state.status === "ready" && state.settings) {
-    return view === "tasks" ? <TasksScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} onSettings={onSettings} onHome={onHome} onTasks={onTasks} /> : <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} preferences={state.settings} onSettings={onSettings} onTasks={onTasks} />;
+    return view === "tasks" ? <TasksScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} onSettings={onSettings} onHome={onHome} onTasks={onTasks} /> : <MyDayScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} onSettings={onSettings} onTasks={onTasks} />;
   }
 
   let content: ReactNode;

@@ -191,7 +191,7 @@ test.describe("CORE-02 accounts", () => {
     await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByRole("button", { name: "Skip setup", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), / })).toBeVisible();
     await page.getByRole("banner").getByRole("button", { name: /^Settings/ }).click();
     await page.getByLabel("Your name", { exact: true }).fill("Updated tester");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
@@ -206,7 +206,7 @@ test.describe("CORE-02 accounts", () => {
     expect((await account.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } })).status()).toBe(200);
     await page.context().addCookies((await account.context.storageState()).cookies);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), / })).toBeVisible();
     const settings = await page.context().newPage();
     await settings.goto("/account");
     await expect(settings.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
