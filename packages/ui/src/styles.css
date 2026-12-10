@@ -336,6 +336,37 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .task-check[aria-disabled="true"] { cursor: wait; }
 .task-row.is-done .task-title { color: var(--muted-foreground); text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--accent); }
 .done-tag { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; background: var(--success-surface); color: var(--success); }
+/* Repeating tasks: a quiet taro tag, and the repeat options inside the task editor. */
+.repeat-tag { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--taro-surface); color: var(--taro-foreground); }
+.repeat-tag svg, .repeat-mark svg { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.repeat-mark { display: inline-flex; flex-shrink: 0; color: var(--taro-foreground); }
+.skipped-tag { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; background: var(--muted); color: var(--muted-foreground); }
+.repeat-fields { display: grid; gap: 14px; padding: 16px 18px; border-radius: 20px; background: var(--taro-surface); }
+.repeat-fields .field-help { margin: 0; }
+.repeat-every { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 14px; }
+.repeat-every input { width: 84px; min-height: 44px; border: 2px solid transparent; border-radius: 14px; padding: 6px 12px; font: inherit; font-size: 16px; background: var(--surface); color: var(--foreground); }
+.repeat-every input:focus-visible, .repeat-toggle input:focus-visible { outline: 3px solid var(--ring); outline-offset: 1px; }
+.repeat-every span { font-weight: 700; }
+.repeat-toggle { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; }
+.repeat-toggle input { flex-shrink: 0; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--primary); cursor: pointer; }
+.repeat-toggle > div { display: grid; gap: 2px; }
+.repeat-toggle label { font-size: 15px; font-weight: 800; cursor: pointer; }
+.repeat-days { min-width: 0; padding: 0; border: 0; margin: 0; }
+.repeat-days legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 800; }
+.repeat-days > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.repeat-day { min-width: 48px; min-height: 44px; padding: 0 10px; border: 2px solid transparent; border-radius: 999px; font-size: 14px; font-weight: 800; background: var(--surface); color: var(--taro-foreground); transition: background 160ms, color 160ms; }
+.repeat-day:hover { border-color: var(--accent); }
+.repeat-day[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.repeat-day:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+.day-whenever { background: var(--taro-surface); box-shadow: none; }
+.day-whenever h2 { color: var(--taro-foreground); }
+.day-whenever ul { display: grid; gap: 4px; padding: 0; margin: 8px 0 0; list-style: none; }
+.day-whenever .waiting-row > span { color: var(--taro-foreground); }
+.day-whenever .task-check { margin: -8px -6px -8px -8px; }
+.day-whenever .task-check svg { border-color: var(--taro-foreground); background: transparent; }
+.day-whenever .task-check[aria-checked="true"] svg { background: var(--taro-foreground); }
+.day-whenever .task-check[aria-checked="true"] path { stroke: var(--taro-surface); }
+.day-whenever .is-done strong { text-decoration: line-through; color: var(--taro-foreground); }
 .account-message.task-cheer { display: flex; align-items: center; gap: 12px; padding-block: 6px; }
 .task-cheer > .mochi-mascot { flex-shrink: 0; animation: mochi-hop 520ms cubic-bezier(.2, 0, 0, 1); }
 @keyframes task-check-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }

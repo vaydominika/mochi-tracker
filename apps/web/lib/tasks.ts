@@ -2,30 +2,123 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase, type Prisma } from "@mochi/db";
 import { Temporal } from "@js-temporal/polyfill";
-import { canonicalTimezone, myDayLimit, taskResultSchema, type TaskCommand, type TaskResult } from "@mochi/api-contracts";
+import { canonicalTimezone, myDayLimit, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
+import { plannedSlots, slotDueAt, type RepeatPlan } from "./recurrence";
 
 export class TaskProblem extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) { super(message); }
 }
 const categorySelect = { id: true, name: true, color: true, icon: true, version: true } as const;
-const taskSelect = { id: true, title: true, notes: true, priority: true, version: true, archivedAt: true, createdAt: true,
-  category: { select: categorySelect }, occurrences: { where: { nominalKey: "once" }, take: 1, select: { id: true, dueDate: true, dueTime: true, timezone: true, dueAt: true, status: true, completedAt: true } },
-} as const;
-type SelectedTask = Prisma.TaskGetPayload<{ select: typeof taskSelect }>;
-function publicTask(task: SelectedTask) {
-  const occurrence = task.occurrences[0];
-  if (!occurrence) { throw new Error("Task occurrence missing."); }
-  return { id: task.id, title: task.title, notes: task.notes, priority: task.priority, category: task.category, version: task.version,
+const ruleFields = { repeatFrequency: true, repeatInterval: true, repeatWeekdays: true, repeatFlexible: true, repeatStart: true, repeatUntil: true,
+  repeatTime: true, repeatTimezone: true, repeatWeekStart: true, repeatMissed: true, repeatThrough: true } as const;
+const taskFields = { id: true, title: true, notes: true, priority: true, version: true, archivedAt: true, createdAt: true, category: { select: categorySelect }, ...ruleFields } as const;
+const occurrenceFields = { id: true, nominalKey: true, windowStart: true, dueDate: true, dueTime: true, timezone: true, dueAt: true, status: true, completedAt: true } as const;
+// Enough occurrences to choose the one a task shows: the one-off, every pending
+// repeat (oldest first) and anything open from shortly before today onwards.
+function taskSelect() {
+  const recent = new Date(Date.now() - 2 * 86400000);
+  const where: Prisma.TaskOccurrenceWhereInput = { OR: [{ nominalKey: "once" }, { status: "pending" }, { dueDate: { gte: recent } }] };
+  const orderBy: Prisma.TaskOccurrenceOrderByWithRelationInput[] = [{ dueDate: "asc" }, { dueAt: "asc" }, { nominalKey: "asc" }];
+  return { ...taskFields, occurrences: { where, orderBy, take: 64, select: occurrenceFields } };
+}
+type TaskFields = Prisma.TaskGetPayload<{ select: typeof taskFields }>;
+type RuleFields = Prisma.TaskGetPayload<{ select: typeof ruleFields & { id: true } }>;
+type Occurrence = Prisma.TaskOccurrenceGetPayload<{ select: typeof occurrenceFields }>;
+type SelectedTask = TaskFields & { occurrences: Occurrence[] };
+type Tx = Prisma.TransactionClient;
+
+function dateOnly(value: Date | null): string | null { return value?.toISOString().slice(0, 10) ?? null; }
+function asDate(value: string): Date { return new Date(`${value}T00:00:00Z`); }
+function localToday(timezone: string): string { return Temporal.Now.plainDateISO(canonicalTimezone(timezone) ?? "UTC").toString(); }
+const flexibleKeys: Prisma.TaskOccurrenceWhereInput = { OR: [{ nominalKey: { startsWith: "w:" } }, { nominalKey: { startsWith: "m:" } }] };
+
+function publicTask(task: TaskFields, occurrence: Occurrence): TaskRecord {
+  return { id: task.id, title: task.title, notes: task.notes, priority: task.priority as TaskRecord["priority"], category: task.category as TaskRecord["category"], version: task.version,
     archivedAt: task.archivedAt?.toISOString() ?? null, createdAt: task.createdAt.toISOString(),
-    occurrence: { ...occurrence, dueDate: occurrence.dueDate?.toISOString().slice(0, 10) ?? null, dueAt: occurrence.dueAt?.toISOString() ?? null, completedAt: occurrence.completedAt?.toISOString() ?? null },
+    repeat: task.repeatFrequency ? { frequency: task.repeatFrequency as RepeatFrequency, interval: task.repeatInterval, weekdays: task.repeatWeekdays, flexible: task.repeatFlexible,
+      until: dateOnly(task.repeatUntil), missed: task.repeatMissed as "keep" | "skip", start: dateOnly(task.repeatStart)! } : null,
+    occurrence: { id: occurrence.id, windowStart: dateOnly(occurrence.windowStart), dueDate: dateOnly(occurrence.dueDate), dueTime: occurrence.dueTime, timezone: occurrence.timezone,
+      dueAt: occurrence.dueAt?.toISOString() ?? null, status: occurrence.status as TaskRecord["occurrence"]["status"], completedAt: occurrence.completedAt?.toISOString() ?? null },
   };
 }
-// Timed tasks first in time order, then all-day ones, then by title for a stable list.
-function byDueTime(left: SelectedTask, right: SelectedTask) {
-  const a = left.occurrences[0]?.dueAt?.getTime() ?? Number.POSITIVE_INFINITY;
-  const b = right.occurrences[0]?.dueAt?.getTime() ?? Number.POSITIVE_INFINITY;
-  return a === b ? left.title.localeCompare(right.title) || left.id.localeCompare(right.id) : a - b;
+// A repeating task shows the oldest repeat still waiting, else the one for
+// today or this period, else the next one coming up, else its last one.
+function shownOccurrence(task: SelectedTask): Occurrence | undefined {
+  if (!task.repeatFrequency) { return task.occurrences.find((occurrence) => occurrence.nominalKey === "once"); }
+  const today = localToday(task.repeatTimezone!);
+  const series = task.occurrences.filter((occurrence) => occurrence.nominalKey !== "once");
+  const started = (occurrence: Occurrence) => dateOnly(occurrence.windowStart ?? occurrence.dueDate)! <= today;
+  return series.find((occurrence) => occurrence.status === "pending" && started(occurrence))
+    ?? series.find((occurrence) => started(occurrence) && dateOnly(occurrence.dueDate)! >= today)
+    ?? series.find((occurrence) => occurrence.status === "pending");
+}
+async function present(tx: Tx, task: SelectedTask): Promise<TaskRecord> {
+  const occurrence = shownOccurrence(task)
+    ?? await tx.taskOccurrence.findFirst({ where: { taskId: task.id, nominalKey: { not: "once" } }, orderBy: [{ dueDate: "desc" }, { nominalKey: "desc" }], select: occurrenceFields });
+  if (!occurrence) { throw new Error("Task occurrence missing."); }
+  return publicTask(task, occurrence);
+}
+// Timed occurrences first in time order, then all-day ones, then by title for a stable list.
+function byDueTime(left: { dueAt: Date | null; task: { title: string; id: string } }, right: { dueAt: Date | null; task: { title: string; id: string } }) {
+  const a = left.dueAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  const b = right.dueAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  return a === b ? left.task.title.localeCompare(right.task.title) || left.task.id.localeCompare(right.task.id) : a - b;
+}
+
+function rulePlan(task: RuleFields): RepeatPlan {
+  return { frequency: task.repeatFrequency as RepeatFrequency, interval: task.repeatInterval, weekdays: task.repeatWeekdays, flexible: task.repeatFlexible,
+    start: dateOnly(task.repeatStart)!, until: dateOnly(task.repeatUntil), weekStart: task.repeatWeekStart };
+}
+// The stored form of a draft's repeat rule. Weekly without chosen days means the start date's weekday.
+function ruleColumns(draft: TaskDraft, weekStart: number) {
+  const repeat = draft.repeat;
+  if (!repeat || !draft.dueDate) {
+    return { repeatFrequency: null, repeatInterval: 1, repeatWeekdays: [], repeatFlexible: false, repeatStart: null, repeatUntil: null, repeatTime: null, repeatTimezone: null, repeatWeekStart: 1, repeatMissed: "keep", repeatThrough: null };
+  }
+  const weekdays = repeat.frequency === "weekly" && !repeat.flexible && repeat.weekdays.length === 0 ? [Temporal.PlainDate.from(draft.dueDate).dayOfWeek] : repeat.weekdays;
+  return { repeatFrequency: repeat.frequency, repeatInterval: repeat.interval, repeatWeekdays: weekdays, repeatFlexible: repeat.flexible, repeatStart: asDate(draft.dueDate),
+    repeatUntil: repeat.until ? asDate(repeat.until) : null, repeatTime: draft.dueTime, repeatTimezone: canonicalTimezone(draft.timezone!)!, repeatWeekStart: weekStart, repeatMissed: repeat.missed, repeatThrough: null };
+}
+type RuleColumns = ReturnType<typeof ruleColumns>;
+// Whether the schedule itself changed; the week start and cursor are bookkeeping.
+function sameSchedule(task: RuleFields, columns: RuleColumns) {
+  return task.repeatFrequency === columns.repeatFrequency && task.repeatInterval === columns.repeatInterval && task.repeatWeekdays.join() === columns.repeatWeekdays.join()
+    && task.repeatFlexible === columns.repeatFlexible && dateOnly(task.repeatStart) === dateOnly(columns.repeatStart) && dateOnly(task.repeatUntil) === dateOnly(columns.repeatUntil)
+    && task.repeatTime === columns.repeatTime && task.repeatTimezone === columns.repeatTimezone && task.repeatMissed === columns.repeatMissed;
+}
+
+// Creates the repeats that have come due since the cursor, plus the next one.
+// Retries and concurrent requests are safe: each repeat has a unique nominal key.
+async function generateRepeats(tx: Tx, userId: string, task: RuleFields) {
+  if (!task.repeatFrequency || !task.repeatTimezone) { return; }
+  const timezone = task.repeatTimezone;
+  const today = localToday(timezone);
+  const through = dateOnly(task.repeatThrough);
+  if (through && through >= today) { return; }
+  const plan = rulePlan(task);
+  // A new or changed rule starts today: no backlog before it existed.
+  const floor = through ? Temporal.PlainDate.from(through).add({ days: 1 }).toString() : (plan.start > today ? plan.start : today);
+  const { past, next } = plannedSlots(plan, floor, today);
+  const slots = next ? [...past, next] : past;
+  if (slots.length > 0) {
+    await tx.taskOccurrence.createMany({ skipDuplicates: true, data: slots.map((slot) => ({ userId, taskId: task.id, nominalKey: slot.key, windowStart: asDate(slot.windowStart), dueDate: asDate(slot.dueDate),
+      dueTime: plan.flexible ? null : task.repeatTime, timezone, dueAt: plan.flexible ? null : slotDueAt(slot.dueDate, task.repeatTime, timezone) })) });
+  }
+  // "Let missed ones go": a repeat whose day or period has ended is skipped, keeping its history.
+  if (task.repeatMissed === "skip") {
+    await tx.taskOccurrence.updateMany({ where: { taskId: task.id, userId, status: "pending", nominalKey: { not: "once" }, dueDate: { lt: asDate(today) } }, data: { status: "skipped" } });
+  }
+  const cursor = next?.dueDate ?? past.at(-1)?.dueDate ?? today;
+  await tx.task.update({ where: { id: task.id, userId }, data: { repeatThrough: asDate(cursor) } });
+}
+// Brings every active repeating task up to date before it is read.
+async function generateAllRepeats(tx: Tx, userId: string, locked: boolean) {
+  const where: Prisma.TaskWhereInput = { userId, archivedAt: null, repeatFrequency: { not: null }, OR: [{ repeatThrough: null }, { repeatThrough: { lt: new Date(Date.now() + 2 * 86400000) } }] };
+  if (!await tx.task.count({ where })) { return; }
+  // Serialize with edits so a stale rule never adds repeats after a change.
+  if (!locked) { await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`; }
+  for (const task of await tx.task.findMany({ where, select: { id: true, ...ruleFields }, take: 5000 })) { await generateRepeats(tx, userId, task); }
 }
 function missing(): never { throw new TaskProblem(404, "NOT_FOUND", "This item is unavailable."); }
 function stale(): never { throw new TaskProblem(409, "STALE", "Another change was saved. Reload this item before trying again."); }
@@ -33,49 +126,76 @@ function stale(): never { throw new TaskProblem(409, "STALE", "Another change wa
 export async function executeTaskCommand(userId: string, command: TaskCommand): Promise<TaskResult> {
   const result = await getDatabase().$transaction(async (tx) => {
     // Serialize owner mutations, including receipt claims, limits and stale checks.
-    if (!command.kind.startsWith("list-") && command.kind !== "get-task" && command.kind !== "my-day") {
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
-    }
-    const getTask = async (id: string) => {
-      const task = await tx.task.findFirst({ where: { id, userId }, select: taskSelect });
+    const reading = command.kind.startsWith("list-") || command.kind === "get-task" || command.kind === "my-day";
+    if (!reading) { await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`; }
+    const findTask = async (id: string): Promise<SelectedTask> => {
+      const task = await tx.task.findFirst({ where: { id, userId }, select: taskSelect() });
       return task ?? missing();
+    };
+    const getTask = async (id: string) => present(tx, await findTask(id));
+    const userToday = async () => {
+      const settings = await tx.userSettings.findUnique({ where: { userId }, select: { timezone: true, weekStart: true } });
+      const timezone = canonicalTimezone(settings?.timezone ?? "UTC") ?? "UTC";
+      // Settings keep 0 for Sunday; repeat rules use ISO weekdays (7 is Sunday).
+      return { timezone, weekStart: settings?.weekStart === 0 ? 7 : 1, date: localToday(timezone) };
     };
     if (command.kind === "list-categories") {
       return { kind: "categories", categories: await tx.category.findMany({ where: { userId }, select: categorySelect, orderBy: [{ name: "asc" }, { id: "asc" }], take: 200 }) };
     }
     if (command.kind === "list-tasks") {
+      await generateAllRepeats(tx, userId, false);
       const query = command.query;
-      const where: Prisma.TaskWhereInput = { userId, archivedAt: query.archived ? { not: null } : null };
+      const day = asDate((await userToday()).date);
+      const filters: Prisma.TaskWhereInput[] = [];
+      const where: Prisma.TaskWhereInput = { userId, archivedAt: query.archived ? { not: null } : null, AND: filters };
       if (query.search) { where.OR = [{ title: { contains: query.search, mode: "insensitive" } }, { notes: { contains: query.search, mode: "insensitive" } }]; }
       if (query.category !== "all") { where.categoryId = query.category === "none" ? null : query.category; }
       if (query.priority !== "all") { where.priority = query.priority; }
-      if (query.schedule !== "all" || query.status !== "all") {
-        const occurrence: Prisma.TaskOccurrenceWhereInput = { nominalKey: "once" };
-        if (query.schedule !== "all") { occurrence.dueDate = query.schedule === "dated" ? { not: null } : null; }
-        if (query.status !== "all") { occurrence.status = query.status; }
-        where.occurrences = { some: occurrence };
+      const once = { nominalKey: "once" } as const;
+      // Repeating tasks always have dates.
+      if (query.schedule === "dated") { filters.push({ OR: [{ repeatFrequency: { not: null } }, { repeatFrequency: null, occurrences: { some: { ...once, dueDate: { not: null } } } }] }); }
+      if (query.schedule === "undated") { filters.push({ repeatFrequency: null, occurrences: { some: { ...once, dueDate: null } } }); }
+      if (query.status !== "all") {
+        // A repeating task counts as done while today's or this period's repeat
+        // is done or skipped and none is still waiting, matching what it shows.
+        const repeatDone: Prisma.TaskWhereInput = { repeatFrequency: { not: null }, AND: [
+          { occurrences: { some: { nominalKey: { not: "once" }, status: { in: ["completed", "skipped"] }, windowStart: { lte: day }, dueDate: { gte: day } } } },
+          { occurrences: { none: { nominalKey: { not: "once" }, status: "pending", windowStart: { lte: day } } } },
+        ] };
+        filters.push(query.status === "completed"
+          ? { OR: [{ repeatFrequency: null, occurrences: { some: { ...once, status: "completed" } } }, repeatDone] }
+          : { OR: [{ repeatFrequency: null, occurrences: { some: { ...once, status: "pending" } } }, { repeatFrequency: { not: null }, NOT: repeatDone }] });
       }
       const orderBy: Prisma.TaskOrderByWithRelationInput[] = query.sort === "title" ? [{ title: "asc" }, { id: "asc" }] : query.sort === "priority" ? [{ priorityRank: "desc" }, { createdAt: "desc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "asc" }];
-      const [tasks, total] = await Promise.all([tx.task.findMany({ where, select: taskSelect, orderBy, take: 30, skip: query.page * 30 }), tx.task.count({ where })]);
-      return { kind: "tasks", tasks: tasks.map(publicTask), total, page: query.page, pageSize: 30 };
+      const [tasks, total] = await Promise.all([tx.task.findMany({ where, select: taskSelect(), orderBy, take: 30, skip: query.page * 30 }), tx.task.count({ where })]);
+      const records: TaskRecord[] = [];
+      for (const task of tasks) { records.push(await present(tx, task)); }
+      return { kind: "tasks", tasks: records, total, page: query.page, pageSize: 30 };
     }
     if (command.kind === "my-day") {
-      const settings = await tx.userSettings.findUnique({ where: { userId }, select: { timezone: true } });
-      const timezone = canonicalTimezone(settings?.timezone ?? "UTC") ?? "UTC";
-      const date = Temporal.Now.plainDateISO(timezone).toString();
-      const day = new Date(`${date}T00:00:00Z`);
-      const once = { nominalKey: "once" } as const;
-      const overdueWhere: Prisma.TaskWhereInput = { userId, archivedAt: null, occurrences: { some: { ...once, status: "pending", dueDate: { lt: day } } } };
-      const [today, overdue, overdueTotal] = await Promise.all([
-        tx.task.findMany({ where: { userId, archivedAt: null, occurrences: { some: { ...once, dueDate: day } } }, select: taskSelect, orderBy: { createdAt: "asc" }, take: myDayLimit }),
-        // Oldest waiting tasks first, so nothing slips further out of sight.
-        tx.task.findMany({ where: overdueWhere, select: taskSelect, orderBy: { createdAt: "asc" }, take: myDayLimit }),
-        tx.task.count({ where: overdueWhere }),
+      await generateAllRepeats(tx, userId, false);
+      const { timezone, date } = await userToday();
+      const day = asDate(date);
+      const live: Prisma.TaskOccurrenceWhereInput = { userId, task: { archivedAt: null } };
+      const select = { ...occurrenceFields, task: { select: taskFields } } as const;
+      const overdueWhere: Prisma.TaskOccurrenceWhereInput = { ...live, status: "pending", dueDate: { lt: day } };
+      const [today, overdue, overdueTotal, flexible] = await Promise.all([
+        tx.taskOccurrence.findMany({ where: { ...live, dueDate: day, NOT: flexibleKeys }, select, orderBy: [{ dueAt: "asc" }, { id: "asc" }], take: myDayLimit }),
+        // Oldest waiting first, so nothing slips further out of sight.
+        tx.taskOccurrence.findMany({ where: overdueWhere, select, orderBy: [{ dueDate: "asc" }, { dueAt: "asc" }, { id: "asc" }], take: myDayLimit }),
+        tx.taskOccurrence.count({ where: overdueWhere }),
+        // Weekly and monthly repeats that can be done any day of the current period.
+        tx.taskOccurrence.findMany({ where: { ...live, ...flexibleKeys, windowStart: { lte: day }, dueDate: { gte: day } }, select, orderBy: [{ dueDate: "asc" }, { id: "asc" }], take: myDayLimit }),
       ]);
-      overdue.sort((left, right) => (left.occurrences[0]!.dueDate!.getTime() - right.occurrences[0]!.dueDate!.getTime()) || byDueTime(left, right));
-      return { kind: "my-day", date, timezone, today: today.sort(byDueTime).map(publicTask), overdue: overdue.map(publicTask), overdueTotal };
+      const toRecord = ({ task, ...occurrence }: (typeof today)[number]) => publicTask(task, occurrence);
+      overdue.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || byDueTime(left, right));
+      flexible.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || left.task.title.localeCompare(right.task.title) || left.id.localeCompare(right.id));
+      return { kind: "my-day", date, timezone, today: today.sort(byDueTime).map(toRecord), overdue: overdue.map(toRecord), overdueTotal, flexible: flexible.map(toRecord) };
     }
-    if (command.kind === "get-task") { return { kind: "task", task: publicTask(await getTask(command.id)) }; }
+    if (command.kind === "get-task") {
+      await generateAllRepeats(tx, userId, false);
+      return { kind: "task", task: await getTask(command.id) };
+    }
 
     if (command.kind === "create-task" || command.kind === "create-category") {
       const digest = createHash("sha256").update(JSON.stringify({ kind: command.kind, draft: command.draft })).digest("hex");
@@ -84,7 +204,7 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
         if (receipt.kind !== command.kind) { throw new TaskProblem(409, "COMMAND_REUSED", "This save was already used for a different item."); }
         if (!receipt.resourceId) { throw new TaskProblem(410, "DELETED", "This item was permanently deleted. Start a new item."); }
         if (receipt.digest !== digest) { throw new TaskProblem(409, "COMMAND_REUSED", "This save was already used for different details. Start a new item."); }
-        if (command.kind === "create-task") { return { kind: "task", task: publicTask(await getTask(receipt.resourceId)) }; }
+        if (command.kind === "create-task") { return { kind: "task", task: await getTask(receipt.resourceId) }; }
         const category = await tx.category.findFirst({ where: { id: receipt.resourceId, userId }, select: categorySelect });
         return { kind: "category", category: category ?? missing() };
       }
@@ -106,51 +226,86 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
     if (command.kind === "create-task" || command.kind === "update-task") {
       const draft = command.draft;
       if (draft.categoryId && !await tx.category.findFirst({ where: { id: draft.categoryId, userId }, select: { id: true } })) { missing(); }
-      let due: ReturnType<typeof taskDue>;
-      try { due = taskDue(draft); }
-      catch { throw new TaskProblem(400, "INVALID_TIME", "This local time is missing or repeated because the clocks change. Choose another time."); }
+      let due: ReturnType<typeof taskDue> | null = null;
+      // A repeat's times follow the clock-change policy in recurrence.ts instead.
+      if (!draft.repeat) {
+        try { due = taskDue(draft); }
+        catch { throw new TaskProblem(400, "INVALID_TIME", "This local time is missing or repeated because the clocks change. Choose another time."); }
+      }
+      const columns = ruleColumns(draft, draft.repeat ? (await userToday()).weekStart : 1);
       const data = { title: draft.title, notes: draft.notes, priority: draft.priority, priorityRank: draft.priority === "high" ? 2 : draft.priority === "low" ? 0 : 1, categoryId: draft.categoryId };
+      const ended = () => new TaskProblem(422, "REPEAT_ENDED", "This repeat ends before today. Choose a later end date.");
       if (command.kind === "create-task") {
-        const task = await tx.task.create({ data: { userId, ...data, occurrences: { create: due } }, select: taskSelect });
+        const task = await tx.task.create({ data: { userId, ...data, ...columns, ...(due ? { occurrences: { create: due } } : {}) }, select: { id: true, ...ruleFields } });
+        await generateRepeats(tx, userId, task);
+        if (!await tx.taskOccurrence.count({ where: { taskId: task.id } })) { throw ended(); }
         const digest = createHash("sha256").update(JSON.stringify({ kind: command.kind, draft })).digest("hex");
         await tx.taskCommandReceipt.create({ data: { userId, commandId: command.commandId, kind: command.kind, digest, resourceId: task.id } });
-        return { kind: "task", task: publicTask(task) };
+        return { kind: "task", task: await getTask(task.id) };
       }
-      const current = await getTask(command.id);
+      const current = await findTask(command.id);
       if (current.version !== command.version) { stale(); }
-      await tx.task.update({ where: { id: command.id, userId, version: command.version }, data: { ...data, version: { increment: 1 } } });
-      await tx.taskOccurrence.update({ where: { taskId_nominalKey: { taskId: command.id, nominalKey: "once" }, userId }, data: due });
-      return { kind: "task", task: publicTask(await getTask(command.id)) };
+      const where = { id: command.id, userId, version: command.version };
+      if (!columns.repeatFrequency) {
+        await tx.task.update({ where, data: { ...data, ...columns, version: { increment: 1 } } });
+        // Repeats not yet done are dropped when a task stops repeating; done and skipped ones stay as history.
+        if (current.repeatFrequency) { await tx.taskOccurrence.deleteMany({ where: { taskId: command.id, userId, status: "pending", nominalKey: { not: "once" } } }); }
+        await tx.taskOccurrence.upsert({ where: { taskId_nominalKey: { taskId: command.id, nominalKey: "once" }, userId }, create: { userId, taskId: command.id, ...due! }, update: due! });
+        return { kind: "task", task: await getTask(command.id) };
+      }
+      if (current.repeatFrequency && sameSchedule(current, columns)) {
+        await tx.task.update({ where, data: { ...data, version: { increment: 1 } } });
+        return { kind: "task", task: await getTask(command.id) };
+      }
+      // A new or changed schedule: keep history and repeats still waiting from
+      // before today; replace the ones from today on, which nobody has touched.
+      const today = localToday(columns.repeatTimezone);
+      await tx.taskOccurrence.deleteMany({ where: { taskId: command.id, userId, status: "pending", OR: [{ nominalKey: "once" }, { dueDate: { gte: asDate(today) } }] } });
+      const task = await tx.task.update({ where, data: { ...data, ...columns, version: { increment: 1 } }, select: { id: true, ...ruleFields } });
+      await generateRepeats(tx, userId, task);
+      if (!await tx.taskOccurrence.count({ where: { taskId: task.id, nominalKey: { not: "once" } } })) { throw ended(); }
+      return { kind: "task", task: await getTask(command.id) };
     }
-    const current = await getTask(command.id);
-    if (command.kind === "complete-task") {
+    const current = await findTask(command.id);
+    if (command.kind === "complete-task" || command.kind === "skip-task") {
+      let occurrence: Occurrence | null;
+      if (command.occurrenceId) { occurrence = await tx.taskOccurrence.findFirst({ where: { id: command.occurrenceId, taskId: command.id, userId }, select: occurrenceFields }); }
+      else if (current.repeatFrequency) { throw new TaskProblem(400, "OCCURRENCE", "Choose which repeat of this task to change."); }
+      else { occurrence = await tx.taskOccurrence.findFirst({ where: { taskId: command.id, userId, nominalKey: "once" }, select: occurrenceFields }); }
+      if (!occurrence) { missing(); }
       // Idempotent by target state: a repeated or concurrent request keeps the
       // first completion time instead of creating or moving a completion.
+      if (command.kind === "skip-task") {
+        if (occurrence.nominalKey === "once") { throw new TaskProblem(422, "NOT_REPEATING", "Only a repeating task can be skipped."); }
+        if (occurrence.status !== "pending") { return { kind: "task", task: publicTask(current, occurrence) }; }
+        const skipped = await tx.taskOccurrence.update({ where: { id: occurrence.id, userId }, data: { status: "skipped", completedAt: null }, select: occurrenceFields });
+        return { kind: "task", task: publicTask(current, skipped) };
+      }
       const status = command.completed ? "completed" : "pending";
-      if (current.occurrences[0]?.status === status) { return { kind: "task", task: publicTask(current) }; }
-      await tx.taskOccurrence.update({ where: { taskId_nominalKey: { taskId: command.id, nominalKey: "once" }, userId }, data: { status, completedAt: command.completed ? new Date() : null } });
-      return { kind: "task", task: publicTask(await getTask(command.id)) };
+      if (occurrence.status === status) { return { kind: "task", task: publicTask(current, occurrence) }; }
+      const updated = await tx.taskOccurrence.update({ where: { id: occurrence.id, userId }, data: { status, completedAt: command.completed ? new Date() : null }, select: occurrenceFields });
+      return { kind: "task", task: publicTask(current, updated) };
     }
     if (command.kind === "reschedule-task") {
       if (current.version !== command.version) { stale(); }
-      const occurrence = current.occurrences[0]!;
+      if (current.repeatFrequency) { throw new TaskProblem(422, "REPEATING", "A repeating task keeps its schedule. Skip this one instead, or edit the task."); }
+      const occurrence = current.occurrences.find((row) => row.nominalKey === "once")!;
       let timezone = occurrence.timezone;
-      if (!timezone) {
-        const settings = await tx.userSettings.findUnique({ where: { userId }, select: { timezone: true } });
-        timezone = settings?.timezone ?? "UTC";
-      }
+      if (!timezone) { timezone = (await userToday()).timezone; }
       let due: ReturnType<typeof taskDue>;
-      try { due = taskDue({ title: current.title, notes: current.notes, priority: "normal", categoryId: null, dueDate: command.dueDate, dueTime: occurrence.dueTime, timezone }); }
+      try { due = taskDue({ title: current.title, notes: current.notes, priority: "normal", categoryId: null, dueDate: command.dueDate, dueTime: occurrence.dueTime, timezone, repeat: null }); }
       catch { throw new TaskProblem(400, "INVALID_TIME", "This local time is missing or repeated on that day because the clocks change. Edit the task to choose another time."); }
       await tx.task.update({ where: { id: command.id, userId, version: command.version }, data: { version: { increment: 1 } } });
       await tx.taskOccurrence.update({ where: { taskId_nominalKey: { taskId: command.id, nominalKey: "once" }, userId }, data: due });
-      return { kind: "task", task: publicTask(await getTask(command.id)) };
+      return { kind: "task", task: await getTask(command.id) };
     }
     if (command.kind === "archive-task") {
-      if (Boolean(current.archivedAt) === command.archived) { return { kind: "task", task: publicTask(current) }; }
+      if (Boolean(current.archivedAt) === command.archived) { return { kind: "task", task: await present(tx, current) }; }
       if (current.version !== command.version) { stale(); }
-      const task = await tx.task.update({ where: { id: command.id, userId, version: command.version }, data: { archivedAt: command.archived ? new Date() : null, version: { increment: 1 } }, select: taskSelect });
-      return { kind: "task", task: publicTask(task) };
+      // An archived task makes no new repeats, and restoring it does not backfill the gap.
+      const task = await tx.task.update({ where: { id: command.id, userId, version: command.version }, data: { archivedAt: command.archived ? new Date() : null, version: { increment: 1 }, ...(command.archived ? {} : { repeatThrough: null }) }, select: { id: true, ...ruleFields } });
+      if (!command.archived) { await generateRepeats(tx, userId, task); }
+      return { kind: "task", task: await getTask(command.id) };
     }
     if (current.version !== command.version) { stale(); }
     // Physical deletion cascades the task's occurrences/history. No content or

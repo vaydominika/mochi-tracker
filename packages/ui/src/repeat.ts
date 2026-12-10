@@ -1,0 +1,38 @@
+import type { RepeatRule, TaskRecord } from "@mochi/api-contracts";
+
+// 1 January 2024 was a Monday, so ISO weekday n is that date plus n - 1 days.
+function weekdayName(day: number, width: "short" | "long") {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: width }).format(new Date(Date.UTC(2024, 0, day)));
+}
+export function weekdayLabel(day: number) { return weekdayName(day, "long"); }
+export function weekdayShort(day: number) { return weekdayName(day, "short"); }
+// ISO weekdays in display order for the saved week start (0 = Sunday first).
+export function weekOrder(weekStart: number) { return weekStart === 0 ? [7, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]; }
+export function ordinal(day: number) {
+  const tens = day % 100;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : ["th", "st", "nd", "rd"][day % 10] ?? "th";
+  return `${day}${suffix}`;
+}
+function plural(count: number, unit: string) { return count === 1 ? unit : `${count} ${unit}s`; }
+
+// Plain words for a rule, such as "Every day" or "Every 2 weeks on Mon and Thu".
+export function repeatLabel(repeat: RepeatRule & { start: string }) {
+  const start = new Date(`${repeat.start}T12:00:00Z`);
+  const every = (unit: string) => `Every ${plural(repeat.interval, unit)}`;
+  if (repeat.frequency === "daily") { return every("day"); }
+  if (repeat.frequency === "weekly") {
+    if (repeat.flexible) { return repeat.interval === 1 ? "Any day, every week" : `Any day, every ${repeat.interval} weeks`; }
+    if (repeat.weekdays.length === 7 && repeat.interval === 1) { return "Every day of the week"; }
+    const days = repeat.weekdays.map(weekdayShort);
+    const list = days.length > 1 ? `${days.slice(0, -1).join(", ")} and ${days.at(-1)}` : days[0];
+    return `${every("week")} on ${list}`;
+  }
+  if (repeat.frequency === "monthly") {
+    if (repeat.flexible) { return repeat.interval === 1 ? "Any day, every month" : `Any day, every ${repeat.interval} months`; }
+    return `${every("month")} on the ${ordinal(start.getUTCDate())}`;
+  }
+  return `${every("year")} on ${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" }).format(start)}`;
+}
+
+// Whether a task's shown occurrence is an any-day-this-week or month one.
+export function isFlexible(task: TaskRecord) { return Boolean(task.repeat?.flexible); }

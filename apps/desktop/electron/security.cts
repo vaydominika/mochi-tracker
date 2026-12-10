@@ -15,7 +15,7 @@ export function parseAccountCommand(input: unknown): DesktopAccountCommand {
       const input = command as Record<string, unknown>;
       const fields: Record<string, string[]> = {
         "list-tasks": ["kind", "query"], "get-task": ["kind", "id"], "create-task": ["kind", "commandId", "draft"],
-        "update-task": ["kind", "id", "version", "draft"], "archive-task": ["kind", "id", "version", "archived"], "complete-task": ["kind", "id", "completed"],
+        "update-task": ["kind", "id", "version", "draft"], "archive-task": ["kind", "id", "version", "archived"], "complete-task": ["kind", "id", "occurrenceId", "completed"], "skip-task": ["kind", "id", "occurrenceId"],
         "delete-task": ["kind", "id", "version"], "list-categories": ["kind"], "my-day": ["kind"], "reschedule-task": ["kind", "id", "version", "dueDate"], "create-category": ["kind", "commandId", "draft"], "update-category": ["kind", "id", "version", "draft"],
       };
       const allowed = typeof input.kind === "string" ? fields[input.kind] : undefined;
@@ -23,7 +23,7 @@ export function parseAccountCommand(input: unknown): DesktopAccountCommand {
       for (const key of ["draft", "query"]) {
         const nested = input[key];
         if (nested !== undefined) {
-          const keys = key === "query" ? ["search", "archived", "category", "priority", "schedule", "status", "sort", "page"] : String(input.kind).endsWith("category") ? ["name", "color", "icon"] : ["title", "notes", "priority", "categoryId", "dueDate", "dueTime", "timezone"];
+          const keys = key === "query" ? ["search", "archived", "category", "priority", "schedule", "status", "sort", "page"] : String(input.kind).endsWith("category") ? ["name", "color", "icon"] : ["title", "notes", "priority", "categoryId", "dueDate", "dueTime", "timezone", "repeat"];
           if (!nested || typeof nested !== "object" || Array.isArray(nested) || Object.keys(nested).some((field) => !keys.includes(field))) { throw new Error("Invalid task request."); }
         }
       }

@@ -9,14 +9,17 @@ import { PreferenceSelect } from "./components/preference-picker";
 import { TaskEditor } from "./task-editor";
 import { CategoryEditor, categorySymbols } from "./category-editor";
 import { Mochi } from "./mascot";
+import { repeatLabel } from "./repeat";
 
-type TaskUndo = { kind: "archive" | "complete"; task: TaskRecord };
+type TaskUndo = { kind: "archive" | "complete" | "skip"; task: TaskRecord };
 type TaskDialog = { kind: "edit"; task: TaskRecord | null; commandId: string } | { kind: "delete"; task: TaskRecord } | { kind: "categories" };
 function dueLabel(task: TaskRecord, preferences: Preferences) {
   const due = task.occurrence;
   if (!due.dueDate) { return "No due date"; }
   // The date-only intent is formatted without shifting it to a different zone.
   const date = formatPreferenceDate(new Date(`${due.dueDate}T12:00:00Z`), { ...preferences, timezone: "UTC" });
+  // An any-day-this-week or month repeat is open until the end of its period.
+  if (task.repeat?.flexible) { return `Any day until ${date} · ${due.timezone}`; }
   return `${date} · ${due.dueAt ? formatPreferenceTime(new Date(due.dueAt), { ...preferences, timezone: due.timezone! }) : "All day"} · ${due.timezone}`;
 }
 
@@ -74,12 +77,20 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
     if (result?.kind === "task") { setMessage(archived ? "Task archived." : "Task restored."); setUndo(archived ? { kind: "archive", task: result.task } : null); refresh(); }
   }
   async function complete(task: TaskRecord, completed: boolean) {
-    const result = await perform({ kind: "complete-task", id: task.id, completed });
+    const result = await perform({ kind: "complete-task", id: task.id, occurrenceId: task.occurrence.id, completed });
     if (result?.kind !== "task") { return; }
     setMessage(completed ? `Nicely done! “${task.title}” is ticked off.` : `“${task.title}” is back on your list.`);
     setUndo(completed ? { kind: "complete", task: result.task } : null); setCheer(completed);
     // Show the server-confirmed row in place so keyboard focus stays on its checkbox
     // (the checkbox uses aria-disabled while busy for the same reason).
+    if (query.status === "all") { setData((current) => current && { ...current, tasks: current.tasks.map((row) => row.id === task.id ? result.task : row) }); }
+    else { refresh(); }
+  }
+
+  async function skip(task: TaskRecord) {
+    const result = await perform({ kind: "skip-task", id: task.id, occurrenceId: task.occurrence.id });
+    if (result?.kind !== "task") { return; }
+    setMessage(`“${task.title}” is skipped this time.`); setUndo({ kind: "skip", task: result.task });
     if (query.status === "all") { setData((current) => current && { ...current, tasks: current.tasks.map((row) => row.id === task.id ? result.task : row) }); }
     else { refresh(); }
   }
@@ -111,9 +122,9 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
             <div className="task-row-content"><button className="task-title" onClick={(event) => { open({ kind: "edit", task, commandId: crypto.randomUUID() }, event); }} aria-label={`Edit task ${task.title}`}>{task.title}</button>
               <p className="task-due">{dueLabel(task, preferences)}</p>
               {task.notes && <p className="task-notes">{task.notes}</p>}
-              <div className="task-tags">{done && <span className="done-tag">Done</span>}{task.category && <span className={`category-chip category-${task.category.color}`}><span aria-hidden="true">{categorySymbols[task.category.icon]}</span> {task.category.name}</span>}<span className={`priority-tag priority-${task.priority}`}>{task.priority[0]!.toUpperCase() + task.priority.slice(1)} priority</span></div>
+              <div className="task-tags">{done && <span className="done-tag">Done</span>}{task.occurrence.status === "skipped" && <span className="skipped-tag">Skipped</span>}{task.repeat && <span className="repeat-tag"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg>{repeatLabel(task.repeat)}</span>}{task.category && <span className={`category-chip category-${task.category.color}`}><span aria-hidden="true">{categorySymbols[task.category.icon]}</span> {task.category.name}</span>}<span className={`priority-tag priority-${task.priority}`}>{task.priority[0]!.toUpperCase() + task.priority.slice(1)} priority</span></div>
             </div>
-            <div className="task-actions"><button disabled={busy} onClick={() => { void archive(task, !query.archived); }} aria-label={`${query.archived ? "Restore" : "Archive"} task ${task.title}`}>{query.archived ? "Restore" : "Archive"}</button><button disabled={busy} onClick={(event) => { open({ kind: "delete", task }, event); }} aria-label={`Delete task ${task.title}`}>Delete</button></div>
+            <div className="task-actions">{task.repeat && !query.archived && task.occurrence.status === "pending" && <button disabled={busy} onClick={() => { void skip(task); }} aria-label={`Skip this time: ${task.title}`}>Skip</button>}<button disabled={busy} onClick={() => { void archive(task, !query.archived); }} aria-label={`${query.archived ? "Restore" : "Archive"} task ${task.title}`}>{query.archived ? "Restore" : "Archive"}</button><button disabled={busy} onClick={(event) => { open({ kind: "delete", task }, event); }} aria-label={`Delete task ${task.title}`}>Delete</button></div>
           </li>; })}</ul>
           <div className="task-pagination"><p>{query.page * 30 + 1}–{query.page * 30 + data.tasks.length} of {data.total}</p><Button variant="outline" disabled={query.page === 0} onClick={() => { changeQuery({ ...query, page: query.page - 1 }); }}>Previous</Button><Button variant="outline" disabled={(query.page + 1) * 30 >= data.total} onClick={() => { changeQuery({ ...query, page: query.page + 1 }); }}>Next</Button></div>
         </> : <div className="task-empty"><Mochi mood="empty" size={110} /><h2>{query.search || query.category !== "all" || query.priority !== "all" || query.schedule !== "all" || query.status !== "all" ? "No tasks match these filters." : query.archived ? "No archived tasks." : "What’s on your mind?"}</h2><p>{query.archived ? "Archived tasks will stay here until you restore or delete them." : "Add a task with a due date, or leave it open for whenever you’re ready."}</p></div>}

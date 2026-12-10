@@ -49,6 +49,19 @@ model Task {
   category    Category? @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
   version     Int @default(1)
   archivedAt  DateTime?
+  // Repeat rule; repeatFrequency is null for a one-off task. repeatThrough is
+  // the last nominal date generated so far (the generation cursor).
+  repeatFrequency String?
+  repeatInterval  Int @default(1)
+  repeatWeekdays  Int[] @default([])
+  repeatFlexible  Boolean @default(false)
+  repeatStart     DateTime? @db.Date
+  repeatUntil     DateTime? @db.Date
+  repeatTime      String?
+  repeatTimezone  String?
+  repeatWeekStart Int @default(1)
+  repeatMissed    String @default("keep")
+  repeatThrough   DateTime? @db.Date
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   occurrences TaskOccurrence[]
@@ -62,6 +75,7 @@ model TaskOccurrence {
   taskId      String
   task        Task @relation(fields: [taskId, userId], references: [id, userId], onDelete: Cascade)
   nominalKey  String @default("once")
+  windowStart DateTime? @db.Date
   dueDate     DateTime? @db.Date
   dueTime     String?
   timezone    String?
