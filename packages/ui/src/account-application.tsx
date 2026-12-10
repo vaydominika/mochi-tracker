@@ -7,6 +7,7 @@ import { Button } from "./components/button";
 import { Disclosure } from "./components/disclosure";
 import { GoogleSignInButton } from "./components/google-sign-in-button";
 import { Brand } from "./brand";
+import { Mochi } from "./mascot";
 import { PersonalSpace, PreferencesPanel } from "./personal-space";
 
 type Mode = "sign-in" | "sign-up" | "forgot" | "reset" | "verify" | "account" | "home" | "tasks";
@@ -108,7 +109,7 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
       <header className="brand-bar"><Brand /><span className="brand-caption">A little room for everyday life.</span></header>
       <main id="account-content" className={`account-main${mode === "account" ? " settings-main" : ""}`}>
         <section className={`account-card${mode === "account" ? " settings-card" : ""}`} aria-labelledby="account-heading" aria-busy={busy || loading}>
-          <span className="note-tab" aria-hidden="true" />
+          <Mochi className="account-mascot" mood="hello" size={88} />
           <h1 id="account-heading">{loading ? "Opening your space…" : headings[mode]}</h1>
           {loading ? <p role="status">Checking your account…</p> : <>
             {error && <p className="account-error" role="alert">{error}</p>}

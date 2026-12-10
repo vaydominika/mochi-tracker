@@ -8,6 +8,7 @@ import { Disclosure } from "./components/disclosure";
 import { PreferenceSelect } from "./components/preference-picker";
 import { TaskEditor } from "./task-editor";
 import { CategoryEditor, categorySymbols } from "./category-editor";
+import { Mochi } from "./mascot";
 
 type TaskDialog = { kind: "edit"; task: TaskRecord | null; commandId: string } | { kind: "delete"; task: TaskRecord } | { kind: "categories" };
 function dueLabel(task: TaskRecord, preferences: Preferences) {
@@ -74,7 +75,7 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
   return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="tasks" onTasks={onTasks} onHome={onHome}>
     <main id="main-content" className="tasks-view">
       <nav className="mobile-workspace-nav" aria-label="Workspace"><button onClick={onHome}>My Day</button><span aria-current="page">Tasks</span></nav>
-      <div className="tasks-heading"><div><h1>Tasks</h1><p>A little room for what needs doing.</p></div><Button ref={addButton} onClick={(event) => { open({ kind: "edit", task: null, commandId: crypto.randomUUID() }, event); }}>Add task</Button></div>
+      <div className="tasks-heading"><div className="tasks-title"><Mochi mood="hello" size={64} /><div><h1>Tasks</h1><p>A little room for what needs doing.</p></div></div><Button ref={addButton} onClick={(event) => { open({ kind: "edit", task: null, commandId: crypto.randomUUID() }, event); }}>Add task</Button></div>
       <Tabs.Root value={query.archived ? "archived" : "active"} onValueChange={(value) => { changeQuery({ ...query, archived: value === "archived", page: 0 }); }} className="task-tabs">
         <Tabs.List aria-label="Task view"><Tabs.Trigger value="active">Active</Tabs.Trigger><Tabs.Trigger value="archived">Archived</Tabs.Trigger></Tabs.List>
       </Tabs.Root>
@@ -101,12 +102,12 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
             <div className="task-actions"><button disabled={busy} onClick={() => { void archive(task, !query.archived); }} aria-label={`${query.archived ? "Restore" : "Archive"} task ${task.title}`}>{query.archived ? "Restore" : "Archive"}</button><button disabled={busy} onClick={(event) => { open({ kind: "delete", task }, event); }} aria-label={`Delete task ${task.title}`}>Delete</button></div>
           </li>)}</ul>
           <div className="task-pagination"><p>{query.page * 30 + 1}–{query.page * 30 + data.tasks.length} of {data.total}</p><Button variant="outline" disabled={query.page === 0} onClick={() => { changeQuery({ ...query, page: query.page - 1 }); }}>Previous</Button><Button variant="outline" disabled={(query.page + 1) * 30 >= data.total} onClick={() => { changeQuery({ ...query, page: query.page + 1 }); }}>Next</Button></div>
-        </> : <div className="task-empty"><h2>{query.search || query.category !== "all" || query.priority !== "all" || query.schedule !== "all" ? "No tasks match these filters." : query.archived ? "No archived tasks." : "What’s on your mind?"}</h2><p>{query.archived ? "Archived tasks will stay here until you restore or delete them." : "Add a task with a due date, or leave it open for whenever you’re ready."}</p></div>}
+        </> : <div className="task-empty"><Mochi mood="empty" size={110} /><h2>{query.search || query.category !== "all" || query.priority !== "all" || query.schedule !== "all" ? "No tasks match these filters." : query.archived ? "No archived tasks." : "What’s on your mind?"}</h2><p>{query.archived ? "Archived tasks will stay here until you restore or delete them." : "Add a task with a due date, or leave it open for whenever you’re ready."}</p></div>}
       </section>
     </main>
     <Dialog.Root open={dialog !== null} onOpenChange={(open) => { if (!open && !busy) { setDialog(null); setError(""); } }}>
       <Dialog.Portal><Dialog.Overlay className="task-modal-overlay" /><Dialog.Content className="task-modal" onEscapeKeyDown={(event) => { if (busy) { event.preventDefault(); } }} onOpenAutoFocus={(event) => { if (dialog?.kind === "delete") { event.preventDefault(); cancelDelete.current?.focus(); } }} onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocus.current && document.contains(returnFocus.current) ? returnFocus.current : addButton.current)?.focus(); }}>
-        <div className="task-modal-heading"><Dialog.Title>{dialog?.kind === "edit" ? (dialog.task ? "Edit task" : "Add a task") : dialog?.kind === "delete" ? "Delete this task?" : "Categories"}</Dialog.Title><Dialog.Close className="task-modal-close" disabled={busy} aria-label="Close dialog">×</Dialog.Close></div>
+        <div className="task-modal-heading"><div className="task-modal-title"><Mochi mood={dialog?.kind === "delete" ? "waiting" : "hello"} size={44} /><Dialog.Title>{dialog?.kind === "edit" ? (dialog.task ? "Edit task" : "Add a task") : dialog?.kind === "delete" ? "Delete this task?" : "Categories"}</Dialog.Title></div><Dialog.Close className="task-modal-close" disabled={busy} aria-label="Close dialog">×</Dialog.Close></div>
         <Dialog.Description className="field-help">{dialog?.kind === "delete" ? "This permanently removes the task and all its history. This cannot be undone." : dialog?.kind === "categories" ? "Give related tasks a name, colour and icon." : "A title is enough. Add the other details whenever they help."}</Dialog.Description>
         {error && <p className="account-error" role="alert">{error}</p>}{message && <p className="account-message" role="status">{message}</p>}
         {dialog?.kind === "edit" && <>

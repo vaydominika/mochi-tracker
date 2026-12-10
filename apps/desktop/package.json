@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@better-auth/electron": "1.7.29",
+    "@fontsource-variable/fredoka": "5.3.1",
+    "@fontsource-variable/nunito": "5.3.1",
     "@mochi/api-contracts": "0.1.0",
     "@mochi/ui": "0.1.0",
     "better-auth": "1.7.29",
