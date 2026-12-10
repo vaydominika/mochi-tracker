@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase, type Prisma } from "@mochi/db";
-import { taskResultSchema, type TaskCommand, type TaskResult } from "@mochi/api-contracts";
+import { Temporal } from "@js-temporal/polyfill";
+import { canonicalTimezone, myDayLimit, taskResultSchema, type TaskCommand, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
 
 export class TaskProblem extends Error {
@@ -20,13 +21,19 @@ function publicTask(task: SelectedTask) {
     occurrence: { ...occurrence, dueDate: occurrence.dueDate?.toISOString().slice(0, 10) ?? null, dueAt: occurrence.dueAt?.toISOString() ?? null, completedAt: occurrence.completedAt?.toISOString() ?? null },
   };
 }
+// Timed tasks first in time order, then all-day ones, then by title for a stable list.
+function byDueTime(left: SelectedTask, right: SelectedTask) {
+  const a = left.occurrences[0]?.dueAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  const b = right.occurrences[0]?.dueAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  return a === b ? left.title.localeCompare(right.title) || left.id.localeCompare(right.id) : a - b;
+}
 function missing(): never { throw new TaskProblem(404, "NOT_FOUND", "This item is unavailable."); }
 function stale(): never { throw new TaskProblem(409, "STALE", "Another change was saved. Reload this item before trying again."); }
 
 export async function executeTaskCommand(userId: string, command: TaskCommand): Promise<TaskResult> {
   const result = await getDatabase().$transaction(async (tx) => {
     // Serialize owner mutations, including receipt claims, limits and stale checks.
-    if (!command.kind.startsWith("list-") && command.kind !== "get-task") {
+    if (!command.kind.startsWith("list-") && command.kind !== "get-task" && command.kind !== "my-day") {
       await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
     }
     const getTask = async (id: string) => {
@@ -51,6 +58,22 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       const orderBy: Prisma.TaskOrderByWithRelationInput[] = query.sort === "title" ? [{ title: "asc" }, { id: "asc" }] : query.sort === "priority" ? [{ priorityRank: "desc" }, { createdAt: "desc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "asc" }];
       const [tasks, total] = await Promise.all([tx.task.findMany({ where, select: taskSelect, orderBy, take: 30, skip: query.page * 30 }), tx.task.count({ where })]);
       return { kind: "tasks", tasks: tasks.map(publicTask), total, page: query.page, pageSize: 30 };
+    }
+    if (command.kind === "my-day") {
+      const settings = await tx.userSettings.findUnique({ where: { userId }, select: { timezone: true } });
+      const timezone = canonicalTimezone(settings?.timezone ?? "UTC") ?? "UTC";
+      const date = Temporal.Now.plainDateISO(timezone).toString();
+      const day = new Date(`${date}T00:00:00Z`);
+      const once = { nominalKey: "once" } as const;
+      const overdueWhere: Prisma.TaskWhereInput = { userId, archivedAt: null, occurrences: { some: { ...once, status: "pending", dueDate: { lt: day } } } };
+      const [today, overdue, overdueTotal] = await Promise.all([
+        tx.task.findMany({ where: { userId, archivedAt: null, occurrences: { some: { ...once, dueDate: day } } }, select: taskSelect, orderBy: { createdAt: "asc" }, take: myDayLimit }),
+        // Oldest waiting tasks first, so nothing slips further out of sight.
+        tx.task.findMany({ where: overdueWhere, select: taskSelect, orderBy: { createdAt: "asc" }, take: myDayLimit }),
+        tx.task.count({ where: overdueWhere }),
+      ]);
+      overdue.sort((left, right) => (left.occurrences[0]!.dueDate!.getTime() - right.occurrences[0]!.dueDate!.getTime()) || byDueTime(left, right));
+      return { kind: "my-day", date, timezone, today: today.sort(byDueTime).map(publicTask), overdue: overdue.map(publicTask), overdueTotal };
     }
     if (command.kind === "get-task") { return { kind: "task", task: publicTask(await getTask(command.id)) }; }
 
@@ -106,6 +129,21 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       const status = command.completed ? "completed" : "pending";
       if (current.occurrences[0]?.status === status) { return { kind: "task", task: publicTask(current) }; }
       await tx.taskOccurrence.update({ where: { taskId_nominalKey: { taskId: command.id, nominalKey: "once" }, userId }, data: { status, completedAt: command.completed ? new Date() : null } });
+      return { kind: "task", task: publicTask(await getTask(command.id)) };
+    }
+    if (command.kind === "reschedule-task") {
+      if (current.version !== command.version) { stale(); }
+      const occurrence = current.occurrences[0]!;
+      let timezone = occurrence.timezone;
+      if (!timezone) {
+        const settings = await tx.userSettings.findUnique({ where: { userId }, select: { timezone: true } });
+        timezone = settings?.timezone ?? "UTC";
+      }
+      let due: ReturnType<typeof taskDue>;
+      try { due = taskDue({ title: current.title, notes: current.notes, priority: "normal", categoryId: null, dueDate: command.dueDate, dueTime: occurrence.dueTime, timezone }); }
+      catch { throw new TaskProblem(400, "INVALID_TIME", "This local time is missing or repeated on that day because the clocks change. Edit the task to choose another time."); }
+      await tx.task.update({ where: { id: command.id, userId, version: command.version }, data: { version: { increment: 1 } } });
+      await tx.taskOccurrence.update({ where: { taskId_nominalKey: { taskId: command.id, nominalKey: "once" }, userId }, data: due });
       return { kind: "task", task: publicTask(await getTask(command.id)) };
     }
     if (command.kind === "archive-task") {

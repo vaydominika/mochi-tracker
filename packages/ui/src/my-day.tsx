@@ -1,0 +1,217 @@
+"use client";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { formatPreferenceDate, formatPreferenceTime, TaskActionError, type AccountClient, type AccountUser, type MyDay, type Preferences, type TaskCommand, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
+import { FoundationScreen } from "./foundation-screen";
+import { Button } from "./components/button";
+import { categorySymbols } from "./category-editor";
+import { Mochi, type MochiMood } from "./mascot";
+
+type Part = "morning" | "afternoon" | "evening" | "anytime";
+const parts: { part: Part; label: string }[] = [{ part: "morning", label: "Morning" }, { part: "afternoon", label: "Afternoon" }, { part: "evening", label: "Evening" }, { part: "anytime", label: "Any time today" }];
+const counting = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+function localHour(instant: Date, timezone: string) {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", hourCycle: "h23" }).format(instant));
+}
+function localDate(instant: Date, timezone: string) {
+  return formatPreferenceDate(instant, { timezone, weekStart: 1, dateFormat: "YYYY-MM-DD" });
+}
+function partOfDay(task: TaskRecord, timezone: string): Part {
+  if (!task.occurrence.dueAt) { return "anytime"; }
+  const hour = localHour(new Date(task.occurrence.dueAt), timezone);
+  return hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+}
+function greeting(hour: number) {
+  if (hour >= 5 && hour < 12) { return "Good morning"; }
+  if (hour >= 12 && hour < 17) { return "Good afternoon"; }
+  return "Good evening";
+}
+function daysBetween(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+}
+// Due dates are date-only intents, so they are formatted at noon UTC to avoid shifting a day.
+function sinceLabel(dueDate: string, today: string, preferences: Preferences) {
+  const days = daysBetween(dueDate, today);
+  const noon = new Date(`${dueDate}T12:00:00Z`);
+  if (days === 1) { return "since yesterday"; }
+  if (days < 7) { return `since ${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" }).format(noon)}`; }
+  return `since ${formatPreferenceDate(noon, { ...preferences, timezone: "UTC" })}`;
+}
+function firstName(name: string) {
+  return name.trim().split(/\s+/)[0] ?? name;
+}
+
+function Check({ task, busy, onToggle }: { task: TaskRecord; busy: boolean; onToggle: (task: TaskRecord, completed: boolean) => void }) {
+  const done = task.occurrence.status === "completed";
+  return <button role="checkbox" aria-checked={done} className="task-check" aria-disabled={busy} onClick={() => { if (!busy) { onToggle(task, !done); } }} aria-label={`Done: ${task.title}`}>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12.5l4 4 8-9" /></svg>
+  </button>;
+}
+
+export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings, onTasks }: {
+  client: AccountClient; user: AccountUser; preferences: Preferences; apiBaseUrl: string;
+  onSettings: () => void; onTasks: () => void;
+}) {
+  const [day, setDay] = useState<MyDay | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [cheer, setCheer] = useState(false);
+  const [undo, setUndo] = useState<TaskRecord | null>(null);
+  const [title, setTitle] = useState("");
+  const [commandId, setCommandId] = useState(() => crypto.randomUUID());
+  const [now, setNow] = useState(() => new Date());
+  const active = useRef(false);
+  const todayHeading = useRef<HTMLHeadingElement>(null);
+  const prefix = useId();
+
+  useEffect(() => {
+    active.current = true;
+    let current = true;
+    void client.tasks({ kind: "my-day" }).then((result) => {
+      if (!current || result.kind !== "my-day") { return; }
+      setDay(result); setLoadError(""); setLoading(false);
+    }).catch(() => { if (current) { setLoadError("We couldn’t open your day. Check your connection and try again."); setLoading(false); } });
+    return () => { current = false; active.current = false; };
+  }, [client, attempt]);
+
+  const loadedDate = useRef<string | null>(null);
+  useEffect(() => { loadedDate.current = day?.date ?? null; }, [day]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next = new Date();
+      setNow(next);
+      // Past midnight in the saved timezone, yesterday's list quietly becomes today's.
+      if (loadedDate.current && loadedDate.current !== localDate(next, preferences.timezone)) { setAttempt((value) => value + 1); }
+    }, 60000);
+    return () => { clearInterval(timer); };
+  }, [preferences.timezone]);
+  const dateNow = localDate(now, preferences.timezone);
+
+  function refresh() { setAttempt((value) => value + 1); }
+  async function perform(command: TaskCommand): Promise<TaskResult | null> {
+    setBusy(true); setError(""); setMessage(""); setCheer(false);
+    try { const result = await client.tasks(command); return active.current ? result : null; }
+    catch (cause) {
+      if (active.current) {
+        setError(cause instanceof Error ? cause.message : "This could not be saved. Try again.");
+        if (cause instanceof TaskActionError && cause.code === "STALE") { refresh(); }
+      }
+      return null;
+    } finally { if (active.current) { setBusy(false); } }
+  }
+  function replace(task: TaskRecord) {
+    setDay((current) => current && { ...current, today: current.today.map((row) => row.id === task.id ? task : row), overdue: current.overdue.map((row) => row.id === task.id ? task : row) });
+  }
+  async function complete(task: TaskRecord, completed: boolean) {
+    const result = await perform({ kind: "complete-task", id: task.id, completed });
+    if (result?.kind !== "task") { return; }
+    setMessage(completed ? `Yay! “${task.title}” is done.` : `“${task.title}” is back on your list.`);
+    setUndo(completed ? result.task : null); setCheer(completed);
+    // Replace the row in place so keyboard focus stays on its checkbox.
+    replace(result.task);
+  }
+  async function moveToToday(task: TaskRecord) {
+    if (!day) { return; }
+    const result = await perform({ kind: "reschedule-task", id: task.id, version: task.version, dueDate: day.date });
+    if (result?.kind !== "task") { return; }
+    setMessage(`“${task.title}” is now on today’s list.`); setUndo(null);
+    todayHeading.current?.focus();
+    refresh();
+  }
+  async function quickAdd(event: FormEvent) {
+    event.preventDefault();
+    if (!day) { return; }
+    if (!title.trim()) { setError("Write a few words first."); return; }
+    const result = await perform({ kind: "create-task", commandId, draft: { title: title.trim(), notes: "", priority: "normal", categoryId: null, dueDate: day.date, dueTime: null, timezone: day.timezone } });
+    if (result?.kind !== "task") { return; }
+    setTitle(""); setCommandId(crypto.randomUUID()); setUndo(null);
+    setMessage(`“${result.task.title}” is on today’s list.`);
+    refresh();
+  }
+
+  const today = day?.today ?? [];
+  const overdue = day?.overdue ?? [];
+  const done = today.filter((task) => task.occurrence.status === "completed").length;
+  const left = today.length - done;
+  const waiting = overdue.filter((task) => task.occurrence.status === "pending").length;
+  const hour = localHour(now, preferences.timezone);
+  let mood: MochiMood = "hello";
+  let bubble = "";
+  if (day) {
+    if (today.length > 0 && left === 0) { mood = "cheer"; bubble = "All done for today. Splendid!"; }
+    else if (hour >= 22 || hour < 5) { mood = "sleepy"; bubble = left ? "The rest can wait for tomorrow." : "A quiet night. Sleep well."; }
+    else if (left > 0) { bubble = `${left <= 10 ? counting[left] : left} little thing${left === 1 ? "" : "s"} today. No rush.`; }
+    else if (waiting > 0) { mood = "waiting"; bubble = "A few things are still waiting. No rush."; }
+    else { mood = "empty"; bubble = "A clear day. Add something, or simply rest."; }
+  }
+  const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: preferences.timezone, weekday: "long" }).format(now);
+  const ring = 2 * Math.PI * 30;
+  const groups = parts.map((group) => ({ ...group, tasks: today.filter((task) => partOfDay(task, preferences.timezone) === group.part) })).filter((group) => group.tasks.length > 0);
+
+  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="home" onTasks={onTasks}>
+    <main id="main-content" className="day-view my-day">
+      <nav className="mobile-workspace-nav" aria-label="Workspace"><span aria-current="page">My Day</span><button onClick={onTasks}>Tasks</button></nav>
+      <div className="my-day-heading">
+        <div>
+          <p className="day-date">{weekday}, <time dateTime={dateNow}>{formatPreferenceDate(now, preferences)}</time></p>
+          <h1>{greeting(hour)}, {firstName(user.name)}</h1>
+        </div>
+        {day && <div className="my-day-mochi"><p className="mochi-bubble">{bubble}</p><Mochi mood={mood} size={72} /></div>}
+      </div>
+
+      <form className="quick-add" onSubmit={(event) => { void quickAdd(event); }}>
+        <label className="sr-only" htmlFor={`${prefix}-quick`}>Add a task for today</label>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <input id={`${prefix}-quick`} placeholder="Add something for today…" maxLength={200} value={title} disabled={!day} onChange={(event) => { setTitle(event.target.value); }} />
+        <Button type="submit" disabled={busy || !day}>Add</Button>
+      </form>
+
+      {message && <p className={`account-message${cheer ? " task-cheer" : ""}`} role="status">{cheer && <Mochi mood="cheer" size={44} />}<span>{message} {undo && <button className="inline-action" disabled={busy} onClick={() => { void complete(undo, false); }}>Undo</button>}</span></p>}
+      {error && <p className="account-error" role="alert">{error}</p>}
+
+      {loading ? <p role="status" className="task-empty">Opening your day…</p> : loadError || !day ? <div className="task-empty"><p role="alert" className="account-error">{loadError}</p><Button variant="outline" onClick={() => { setLoading(true); refresh(); }}>Try again</Button></div> : <div className="my-day-columns">
+        <section className="my-day-today" aria-labelledby={`${prefix}-today`}>
+          <h2 id={`${prefix}-today`} ref={todayHeading} tabIndex={-1} className="sr-only">Today</h2>
+          {groups.length === 0 ? <div className="my-day-empty"><Mochi mood="empty" size={96} /><h3>Nothing planned for today.</h3><p>Add something above, or give a task today’s date in Tasks.</p></div> : groups.map((group) => {
+            const groupDone = group.tasks.filter((task) => task.occurrence.status === "completed").length;
+            return <section key={group.part} className="day-part" aria-labelledby={`${prefix}-${group.part}`}>
+              <h3 id={`${prefix}-${group.part}`}>{group.label} <span>{groupDone} of {group.tasks.length} done</span></h3>
+              <ul className="day-list">{group.tasks.map((task) => {
+                const isDone = task.occurrence.status === "completed";
+                const time = task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : null;
+                const detail = isDone && task.occurrence.completedAt ? `Done at ${formatPreferenceTime(new Date(task.occurrence.completedAt), preferences)}` : [time, task.priority === "high" ? "Important" : null].filter(Boolean).join(" · ");
+                return <li key={task.id} className={`day-row${isDone ? " is-done" : ""}`}>
+                  <Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} />
+                  <div className="day-row-content"><strong>{task.title}</strong>{detail && <span>{detail}</span>}</div>
+                  {task.category && <span className={`category-chip category-${task.category.color}`}><span aria-hidden="true">{categorySymbols[task.category.icon]}</span> {task.category.name}</span>}
+                </li>;
+              })}</ul>
+            </section>;
+          })}
+        </section>
+
+        <aside className="my-day-side" aria-label="Your day at a glance">
+          <section className="day-card day-summary" aria-labelledby={`${prefix}-summary`}>
+            <svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true" focusable="false"><circle cx="38" cy="38" r="30" className="ring-track" />{done > 0 && <circle cx="38" cy="38" r="30" className="ring-fill" strokeDasharray={`${ring * done / today.length} ${ring}`} transform="rotate(-90 38 38)" />}<text x="38" y="44" textAnchor="middle">{done}/{today.length}</text></svg>
+            <div><h2 id={`${prefix}-summary`}>Today so far</h2><p>{today.length === 0 ? "Nothing planned yet." : left === 0 ? `All ${today.length} done. Lovely work.` : `${done} of ${today.length} done.${done > 0 ? " Lovely start." : ""}`}</p></div>
+          </section>
+          {overdue.length > 0 && <section className="day-card day-waiting" aria-labelledby={`${prefix}-waiting`}>
+            <h2 id={`${prefix}-waiting`}>Still waiting for you</h2>
+            <ul>{overdue.map((task) => {
+              const isDone = task.occurrence.status === "completed";
+              return <li key={task.id} className={isDone ? "is-done" : undefined}>
+                <div className="waiting-row"><Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} /><strong>{task.title}</strong><span>{isDone ? "Done" : sinceLabel(task.occurrence.dueDate!, day.date, preferences)}</span></div>
+                {!isDone && <button className="inline-action waiting-action" disabled={busy} onClick={() => { void moveToToday(task); }} aria-label={`Do today: ${task.title}`}>Do today</button>}
+              </li>;
+            })}</ul>
+            {day.overdueTotal > overdue.length && <p className="field-help">And {day.overdueTotal - overdue.length} more. <button className="inline-action" onClick={onTasks}>See them all</button></p>}
+          </section>}
+        </aside>
+      </div>}
+    </main>
+  </FoundationScreen>;
+}

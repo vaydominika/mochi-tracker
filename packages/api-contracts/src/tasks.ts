@@ -34,6 +34,7 @@ export const taskQuerySchema = z.object({
   sort: z.enum(["newest", "priority", "title"]), page: z.number().int().min(0).max(1000),
 }).strict();
 export type TaskQuery = z.infer<typeof taskQuerySchema>;
+export const myDayLimit = 100;
 const identity = { id: z.uuid(), version: z.number().int().positive() };
 export const taskCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("list-tasks"), query: taskQuerySchema }).strict(),
@@ -45,6 +46,10 @@ export const taskCommandSchema = z.discriminatedUnion("kind", [
   // idempotent by target state and neither needs nor changes the task version.
   z.object({ kind: z.literal("complete-task"), id: z.uuid(), completed: z.boolean() }).strict(),
   z.object({ kind: z.literal("delete-task"), ...identity }).strict(),
+  // My Day is computed from the saved timezone on the server, never from a client clock.
+  z.object({ kind: z.literal("my-day") }).strict(),
+  // Moving a task keeps its local time and timezone and changes only the date.
+  z.object({ kind: z.literal("reschedule-task"), ...identity, dueDate: z.iso.date().refine((value) => value >= "1900-01-01" && value <= "2100-12-31") }).strict(),
   z.object({ kind: z.literal("list-categories") }).strict(),
   z.object({ kind: z.literal("create-category"), commandId: z.uuid(), draft: categoryDraftSchema }).strict(),
   z.object({ kind: z.literal("update-category"), ...identity, draft: categoryDraftSchema }).strict(),
@@ -56,8 +61,10 @@ export const taskResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("categories"), categories: z.array(categorySchema).max(200) }).strict(),
   z.object({ kind: z.literal("category"), category: categorySchema }).strict(),
   z.object({ kind: z.literal("deleted") }).strict(),
+  z.object({ kind: z.literal("my-day"), date: z.iso.date(), timezone: z.string(), today: z.array(taskSchema).max(myDayLimit), overdue: z.array(taskSchema).max(myDayLimit), overdueTotal: z.number().int().nonnegative() }).strict(),
 ]);
 export type TaskResult = z.infer<typeof taskResultSchema>;
+export type MyDay = Extract<TaskResult, { kind: "my-day" }>;
 export class TaskActionError extends Error {
   constructor(message: string, public readonly code: string) { super(message); }
 }

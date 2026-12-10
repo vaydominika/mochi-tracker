@@ -68,16 +68,16 @@ test("skip setup reaches My Day, persists defaults and does not repeat on anothe
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath("onboarding.png"), fullPage: true });
     await page.getByRole("button", { name: "Skip setup", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), / })).toBeVisible();
     const settings = (await (await account.context.get("/api/v1/settings")).json()).settings;
     expect(settings).toMatchObject({ timezone: "Europe/Budapest", weekStart: 1, dateFormat: "DD/MM/YYYY" });
     await page.reload();
-    await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), / })).toBeVisible();
     const other = await browser.newContext({ storageState: await page.context().storageState(), timezoneId: "America/Los_Angeles" });
     try {
       const second = await other.newPage();
       await second.goto("http://127.0.0.1:3300/");
-      await expect(second.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
+      await expect(second.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), / })).toBeVisible();
       await openPreferences(second);
       await expect(second.getByLabel("Timezone", { exact: true })).toHaveText("Europe/Budapest");
     } finally { await other.close(); }
@@ -101,7 +101,7 @@ test("preferences save from onboarding and settings; dates use account formattin
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Save and continue", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), / })).toBeVisible();
     await expect(page.locator(".day-date time")).toHaveText(await page.evaluate(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())));
     await page.screenshot({ path: test.info().outputPath("my-day-header.png") });
     await openPreferences(page);
@@ -133,7 +133,7 @@ test("load/save failures remain visible and keep unsaved preferences for retry",
     expect(await (await account.context.get("/api/v1/settings")).json()).toEqual({ settings: null });
     await page.unroute("**/api/v1/settings");
     await page.getByRole("button", { name: "Save and continue", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "My Day", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), / })).toBeVisible();
   } finally { await account.context.dispose(); }
 });
 
