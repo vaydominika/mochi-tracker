@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { taskResultSchema, type MyDay, type TaskDraft, type TaskRecord } from "@mochi/api-contracts";
 import { testDatabase, verifiedAccount } from "./account-fixtures";
 
-const draft: TaskDraft = { title: "Plan dinner", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null };
+const draft: TaskDraft = { title: "Plan dinner", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null };
 const call = (context: APIRequestContext, data: unknown) => context.post("/api/v1/tasks", { data });
 function dayInZone(timezone: string, offsetDays = 0) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());

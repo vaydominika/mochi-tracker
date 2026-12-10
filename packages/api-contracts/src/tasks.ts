@@ -5,10 +5,21 @@ export const categoryColors = ["matcha", "sakura", "taro", "sesame"] as const;
 export const categoryIcons = ["home", "paw", "heart", "book", "work", "leaf"] as const;
 export const categoryDraftSchema = z.object({ name: z.string().trim().min(1).max(60), color: z.enum(categoryColors), icon: z.enum(categoryIcons) }).strict();
 export const categorySchema = categoryDraftSchema.extend({ id: z.uuid(), version: z.number().int().positive() });
+export const repeatFrequencies = ["daily", "weekly", "monthly", "yearly"] as const;
+export type RepeatFrequency = (typeof repeatFrequencies)[number];
+// Weekdays use ISO numbers: 1 is Monday and 7 is Sunday.
+export const repeatRuleSchema = z.object({
+  frequency: z.enum(repeatFrequencies), interval: z.number().int().min(1).max(99),
+  weekdays: z.array(z.number().int().min(1).max(7)).max(7), flexible: z.boolean(),
+  until: z.iso.date().nullable(), missed: z.enum(["keep", "skip"]),
+}).strict();
+export type RepeatRule = z.infer<typeof repeatRuleSchema>;
 export const taskDraftSchema = z.object({
   title: z.string().trim().min(1).max(200), notes: z.string().trim().max(4000), priority: z.enum(["low", "normal", "high"]),
   categoryId: z.uuid().nullable(), dueDate: z.iso.date().nullable(), dueTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullable(),
   timezone: z.string().max(100).refine((value) => canonicalTimezone(value) !== null).nullable(),
+  // Older clients send no repeat, which means a one-off task.
+  repeat: repeatRuleSchema.nullable().default(null),
 }).strict().superRefine((value, context) => {
   if ((!value.dueDate && (value.dueTime || value.timezone)) || (value.dueDate && !value.timezone)) {
     context.addIssue({ code: "custom", message: "A due date needs a timezone; a due time needs a date." });
@@ -16,16 +27,31 @@ export const taskDraftSchema = z.object({
   if (value.dueDate && (value.dueDate < "1900-01-01" || value.dueDate > "2100-12-31")) {
     context.addIssue({ code: "custom", message: "Choose a due date between 1900 and 2100." });
   }
+  const repeat = value.repeat;
+  if (repeat) {
+    if (!value.dueDate) { context.addIssue({ code: "custom", message: "A repeating task needs a start date." }); }
+    if (repeat.flexible && (repeat.frequency === "daily" || repeat.frequency === "yearly")) { context.addIssue({ code: "custom", message: "Only weekly and monthly tasks can be done any time in their period." }); }
+    if (repeat.flexible && value.dueTime) { context.addIssue({ code: "custom", message: "An any-time-this-week or month task has no time." }); }
+    if (repeat.weekdays.length > 0 && (repeat.frequency !== "weekly" || repeat.flexible)) { context.addIssue({ code: "custom", message: "Weekdays are only for tasks on chosen days of the week." }); }
+    // Strictly ascending keeps one spelling per rule, so retries compare equal.
+    if (repeat.weekdays.some((day, index) => index > 0 && day <= repeat.weekdays[index - 1]!)) { context.addIssue({ code: "custom", message: "List each weekday once, Monday first." }); }
+    if (repeat.until && (!value.dueDate || repeat.until < value.dueDate || repeat.until > "2100-12-31")) { context.addIssue({ code: "custom", message: "The end date must be on or after the start date." }); }
+  }
 });
 export type TaskDraft = z.infer<typeof taskDraftSchema>;
 export type CategoryDraft = z.infer<typeof categoryDraftSchema>;
 export type TaskCategory = z.infer<typeof categorySchema>;
 export const taskStatuses = ["pending", "completed"] as const;
+export const occurrenceStatuses = ["pending", "completed", "skipped"] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
 export const taskSchema = z.object({
   id: z.uuid(), title: z.string(), notes: z.string(), priority: z.enum(["low", "normal", "high"]),
   category: categorySchema.nullable(), version: z.number().int().positive(), archivedAt: z.iso.datetime().nullable(), createdAt: z.iso.datetime(),
-  occurrence: z.object({ id: z.uuid(), dueDate: z.iso.date().nullable(), dueTime: z.string().nullable(), timezone: z.string().nullable(), dueAt: z.iso.datetime().nullable(), status: z.enum(taskStatuses), completedAt: z.iso.datetime().nullable() }).strict(),
+  // The rule plus its start date; null for a one-off task.
+  repeat: repeatRuleSchema.extend({ start: z.iso.date() }).nullable(),
+  // A repeating task shows one occurrence: the oldest still waiting, else the
+  // one for today or this period, else the next one coming up.
+  occurrence: z.object({ id: z.uuid(), windowStart: z.iso.date().nullable(), dueDate: z.iso.date().nullable(), dueTime: z.string().nullable(), timezone: z.string().nullable(), dueAt: z.iso.datetime().nullable(), status: z.enum(occurrenceStatuses), completedAt: z.iso.datetime().nullable() }).strict(),
 }).strict();
 export type TaskRecord = z.infer<typeof taskSchema>;
 export const taskQuerySchema = z.object({
@@ -44,7 +70,10 @@ export const taskCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("archive-task"), ...identity, archived: z.boolean() }).strict(),
   // Completion is occurrence state, not part of the task definition, so it is
   // idempotent by target state and neither needs nor changes the task version.
-  z.object({ kind: z.literal("complete-task"), id: z.uuid(), completed: z.boolean() }).strict(),
+  // A repeating task must name the occurrence, so a retry never ticks off the next one.
+  z.object({ kind: z.literal("complete-task"), id: z.uuid(), occurrenceId: z.uuid().optional(), completed: z.boolean() }).strict(),
+  // Skipping lets one repeat go without doing it; complete-task with completed false undoes it.
+  z.object({ kind: z.literal("skip-task"), id: z.uuid(), occurrenceId: z.uuid() }).strict(),
   z.object({ kind: z.literal("delete-task"), ...identity }).strict(),
   // My Day is computed from the saved timezone on the server, never from a client clock.
   z.object({ kind: z.literal("my-day") }).strict(),
@@ -61,7 +90,8 @@ export const taskResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("categories"), categories: z.array(categorySchema).max(200) }).strict(),
   z.object({ kind: z.literal("category"), category: categorySchema }).strict(),
   z.object({ kind: z.literal("deleted") }).strict(),
-  z.object({ kind: z.literal("my-day"), date: z.iso.date(), timezone: z.string(), today: z.array(taskSchema).max(myDayLimit), overdue: z.array(taskSchema).max(myDayLimit), overdueTotal: z.number().int().nonnegative() }).strict(),
+  // flexible holds weekly/monthly repeats that can be done any day of the current period.
+  z.object({ kind: z.literal("my-day"), date: z.iso.date(), timezone: z.string(), today: z.array(taskSchema).max(myDayLimit), overdue: z.array(taskSchema).max(myDayLimit), overdueTotal: z.number().int().nonnegative(), flexible: z.array(taskSchema).max(myDayLimit) }).strict(),
 ]);
 export type TaskResult = z.infer<typeof taskResultSchema>;
 export type MyDay = Extract<TaskResult, { kind: "my-day" }>;

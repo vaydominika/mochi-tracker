@@ -5,6 +5,7 @@ import { FoundationScreen } from "./foundation-screen";
 import { Button } from "./components/button";
 import { categorySymbols } from "./category-editor";
 import { Mochi, type MochiMood } from "./mascot";
+import { repeatLabel } from "./repeat";
 
 type Part = "morning" | "afternoon" | "evening" | "anytime";
 const parts: { part: Part; label: string }[] = [{ part: "morning", label: "Morning" }, { part: "afternoon", label: "Afternoon" }, { part: "evening", label: "Evening" }, { part: "anytime", label: "Any time today" }];
@@ -36,6 +37,18 @@ function sinceLabel(dueDate: string, today: string, preferences: Preferences) {
   if (days === 1) { return "since yesterday"; }
   if (days < 7) { return `since ${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" }).format(noon)}`; }
   return `since ${formatPreferenceDate(noon, { ...preferences, timezone: "UTC" })}`;
+}
+// "until Sun" within a week, else the saved date format.
+function untilLabel(dueDate: string, today: string, preferences: Preferences) {
+  const days = daysBetween(today, dueDate);
+  const noon = new Date(`${dueDate}T12:00:00Z`);
+  if (days === 0) { return "until today"; }
+  if (days < 7) { return `until ${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" }).format(noon)}`; }
+  return `until ${formatPreferenceDate(noon, { ...preferences, timezone: "UTC" })}`;
+}
+function RepeatMark({ task }: { task: TaskRecord }) {
+  if (!task.repeat) { return null; }
+  return <span className="repeat-mark" title={repeatLabel(task.repeat)}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg><span className="sr-only">Repeats: {repeatLabel(task.repeat)}</span></span>;
 }
 function firstName(name: string) {
   return name.trim().split(/\s+/)[0] ?? name;
@@ -104,14 +117,22 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
     } finally { if (active.current) { setBusy(false); } }
   }
   function replace(task: TaskRecord) {
-    setDay((current) => current && { ...current, today: current.today.map((row) => row.id === task.id ? task : row), overdue: current.overdue.map((row) => row.id === task.id ? task : row) });
+    // Rows are single occurrences: a repeating task can be both waiting and due today.
+    const swap = (rows: TaskRecord[]) => rows.map((row) => row.occurrence.id === task.occurrence.id ? task : row);
+    setDay((current) => current && { ...current, today: swap(current.today), overdue: swap(current.overdue), flexible: swap(current.flexible) });
   }
   async function complete(task: TaskRecord, completed: boolean) {
-    const result = await perform({ kind: "complete-task", id: task.id, completed });
+    const result = await perform({ kind: "complete-task", id: task.id, occurrenceId: task.occurrence.id, completed });
     if (result?.kind !== "task") { return; }
     setMessage(completed ? `Yay! “${task.title}” is done.` : `“${task.title}” is back on your list.`);
     setUndo(completed ? result.task : null); setCheer(completed);
     // Replace the row in place so keyboard focus stays on its checkbox.
+    replace(result.task);
+  }
+  async function skip(task: TaskRecord) {
+    const result = await perform({ kind: "skip-task", id: task.id, occurrenceId: task.occurrence.id });
+    if (result?.kind !== "task") { return; }
+    setMessage(`“${task.title}” is skipped this time.`); setUndo(result.task);
     replace(result.task);
   }
   async function moveToToday(task: TaskRecord) {
@@ -126,7 +147,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
     event.preventDefault();
     if (!day) { return; }
     if (!title.trim()) { setError("Write a few words first."); return; }
-    const result = await perform({ kind: "create-task", commandId, draft: { title: title.trim(), notes: "", priority: "normal", categoryId: null, dueDate: day.date, dueTime: null, timezone: day.timezone } });
+    const result = await perform({ kind: "create-task", commandId, draft: { title: title.trim(), notes: "", priority: "normal", categoryId: null, dueDate: day.date, dueTime: null, timezone: day.timezone, repeat: null } });
     if (result?.kind !== "task") { return; }
     setTitle(""); setCommandId(crypto.randomUUID()); setUndo(null);
     setMessage(`“${result.task.title}” is on today’s list.`);
@@ -138,6 +159,9 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
   const done = today.filter((task) => task.occurrence.status === "completed").length;
   const left = today.length - done;
   const waiting = overdue.filter((task) => task.occurrence.status === "pending").length;
+  const flexible = day?.flexible ?? [];
+  const thisWeek = flexible.filter((task) => task.repeat?.frequency === "weekly");
+  const thisMonth = flexible.filter((task) => task.repeat?.frequency !== "weekly");
   const hour = localHour(now, preferences.timezone);
   let mood: MochiMood = "hello";
   let bubble = "";
@@ -184,9 +208,10 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
                 const isDone = task.occurrence.status === "completed";
                 const time = task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : null;
                 const detail = isDone && task.occurrence.completedAt ? `Done at ${formatPreferenceTime(new Date(task.occurrence.completedAt), preferences)}` : [time, task.priority === "high" ? "Important" : null].filter(Boolean).join(" · ");
-                return <li key={task.id} className={`day-row${isDone ? " is-done" : ""}`}>
+                return <li key={task.occurrence.id} className={`day-row${isDone ? " is-done" : ""}`}>
                   <Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} />
                   <div className="day-row-content"><strong>{task.title}</strong>{detail && <span>{detail}</span>}</div>
+                  <RepeatMark task={task} />
                   {task.category && <span className={`category-chip category-${task.category.color}`}><span aria-hidden="true">{categorySymbols[task.category.icon]}</span> {task.category.name}</span>}
                 </li>;
               })}</ul>
@@ -203,13 +228,26 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
             <h2 id={`${prefix}-waiting`}>Still waiting for you</h2>
             <ul>{overdue.map((task) => {
               const isDone = task.occurrence.status === "completed";
-              return <li key={task.id} className={isDone ? "is-done" : undefined}>
-                <div className="waiting-row"><Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} /><strong>{task.title}</strong><span>{isDone ? "Done" : sinceLabel(task.occurrence.dueDate!, day.date, preferences)}</span></div>
-                {!isDone && <button className="inline-action waiting-action" disabled={busy} onClick={() => { void moveToToday(task); }} aria-label={`Do today: ${task.title}`}>Do today</button>}
+              const skipped = task.occurrence.status === "skipped";
+              return <li key={task.occurrence.id} className={isDone || skipped ? "is-done" : undefined}>
+                <div className="waiting-row"><Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} /><strong>{task.title}</strong><RepeatMark task={task} /><span>{isDone ? "Done" : skipped ? "Skipped" : sinceLabel(task.occurrence.dueDate!, day.date, preferences)}</span></div>
+                {/* A repeat keeps its own schedule, so it can be let go rather than moved. */}
+                {!isDone && !skipped && (task.repeat
+                  ? <button className="inline-action waiting-action" disabled={busy} onClick={() => { void skip(task); }} aria-label={`Skip this time: ${task.title}`}>Skip this time</button>
+                  : <button className="inline-action waiting-action" disabled={busy} onClick={() => { void moveToToday(task); }} aria-label={`Do today: ${task.title}`}>Do today</button>)}
               </li>;
             })}</ul>
             {day.overdueTotal > overdue.length && <p className="field-help">And {day.overdueTotal - overdue.length} more. <button className="inline-action" onClick={onTasks}>See them all</button></p>}
           </section>}
+          {[{ key: "week", title: "This week, whenever", rows: thisWeek }, { key: "month", title: "This month, whenever", rows: thisMonth }].filter((card) => card.rows.length > 0).map((card) => <section key={card.key} className="day-card day-whenever" aria-labelledby={`${prefix}-${card.key}`}>
+            <h2 id={`${prefix}-${card.key}`}>{card.title}</h2>
+            <ul>{card.rows.map((task) => {
+              const isDone = task.occurrence.status === "completed";
+              return <li key={task.occurrence.id} className={isDone ? "is-done" : undefined}>
+                <div className="waiting-row"><Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} /><strong>{task.title}</strong><span>{isDone ? "Done" : untilLabel(task.occurrence.dueDate!, day.date, preferences)}</span></div>
+              </li>;
+            })}</ul>
+          </section>)}
         </aside>
       </div>}
     </main>

@@ -5,7 +5,7 @@ import { taskDraftSchema, taskCommandSchema, type TaskDraft } from "@mochi/api-c
 import { taskDue } from "../apps/web/lib/task-due";
 import { parseAccountCommand } from "../apps/desktop/electron/security.cts";
 
-const draft: TaskDraft = { title: "A small task", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null };
+const draft: TaskDraft = { title: "A small task", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null };
 test("task contracts reject owner injection, invalid calendar dates and inconsistent due intent", () => {
   assert.equal(taskDraftSchema.safeParse(draft).success, true);
   for (const value of [{ ...draft, userId: "forged" }, { ...draft, title: "  " }, { ...draft, title: "x".repeat(201) }, { ...draft, dueDate: "2026-02-30", timezone: "UTC" }, { ...draft, dueTime: "12:00" }, { ...draft, dueDate: "2026-01-01" }, { ...draft, notes: "x".repeat(4001) }]) { assert.equal(taskDraftSchema.safeParse(value).success, false); }

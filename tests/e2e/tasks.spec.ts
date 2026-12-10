@@ -4,7 +4,7 @@ import { defaultTaskQuery, taskResultSchema, type TaskDraft, type TaskRecord } f
 import { accountRequest, fixtureEmail, signUp, testDatabase, verifiedAccount } from "./account-fixtures";
 import { choosePreference } from "./preference-controls";
 
-const draft: TaskDraft = { title: "Plan dinner", notes: "Private dinner notes", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null };
+const draft: TaskDraft = { title: "Plan dinner", notes: "Private dinner notes", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null };
 const call = (context: APIRequestContext, data: unknown) => context.post("/api/v1/tasks", { data });
 async function createTask(context: APIRequestContext, fields: Partial<TaskDraft> = {}) {
   const response = await call(context, { kind: "create-task", commandId: randomUUID(), draft: { ...draft, ...fields } });
