@@ -1,7 +1,12 @@
 name: checks
 on:
   push:
+    branches: [master]
   pull_request:
+# One run per branch or PR: a newer push cancels the older run.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
