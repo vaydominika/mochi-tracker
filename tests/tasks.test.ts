@@ -11,6 +11,17 @@ test("task contracts reject owner injection, invalid calendar dates and inconsis
   for (const value of [{ ...draft, userId: "forged" }, { ...draft, title: "  " }, { ...draft, title: "x".repeat(201) }, { ...draft, dueDate: "2026-02-30", timezone: "UTC" }, { ...draft, dueTime: "12:00" }, { ...draft, dueDate: "2026-01-01" }, { ...draft, notes: "x".repeat(4001) }]) { assert.equal(taskDraftSchema.safeParse(value).success, false); }
   assert.equal(taskCommandSchema.safeParse({ kind: "delete-task", id: randomUUID(), version: 0 }).success, false);
 });
+test("completion commands only name the task and the wanted done state", () => {
+  const id = randomUUID();
+  assert.equal(taskCommandSchema.safeParse({ kind: "complete-task", id, completed: true }).success, true);
+  assert.equal(taskCommandSchema.safeParse({ kind: "complete-task", id, completed: false }).success, true);
+  for (const value of [{ kind: "complete-task", id }, { kind: "complete-task", id, completed: "yes" }, { kind: "complete-task", id, completed: true, userId: "forged" }, { kind: "complete-task", id, completed: true, completedAt: "2026-01-01T00:00:00.000Z" }, { kind: "complete-task", id: "not-a-task", completed: true }]) {
+    assert.equal(taskCommandSchema.safeParse(value).success, false);
+  }
+  const command = { kind: "complete-task", id, completed: true };
+  assert.deepEqual(parseAccountCommand({ action: "tasks", command }), { action: "tasks", command });
+  assert.throws(() => parseAccountCommand({ action: "tasks", command: { ...command, userId: "forged" } }));
+});
 test("one-off due dates preserve all-day intent and reject missing/repeated local times", () => {
   assert.deepEqual(taskDue(draft), { dueDate: null, dueTime: null, timezone: null, dueAt: null });
   const allDay = taskDue({ ...draft, dueDate: "2026-03-29", timezone: "Europe/Budapest" });
