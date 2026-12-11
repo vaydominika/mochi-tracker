@@ -87,6 +87,8 @@ The user approved DEC-20/36 on 2026-11-29, following Electron's earlier selectio
 
 2026-12-10 — PLT-06 / SYS-06 look settings: the user authorized a Settings switch to hide the Mochi mascot and an appearance choice of light, dark or match this device. Both are account settings in `UserSettings` (additive migration `20261210000700_look_settings`), saved at once from a new **Appearance** tab and applied on every client when its settings load (AC-16). Hiding Mochi keeps the small brand logo, since it is the app's mark rather than a reaction. Custom themes (SYS-07) remain later scope.
 
+2026-12-11 — DSH-02 "Coming up" on My Day, tasks only (proposed, awaiting the user's review): the user asked for overnight work from the backlog and the design canvas, whose My Day board has a Coming up card. Until calendars exist (CAL-CORE), the card lists to-do tasks due in the next six days after today, in the saved timezone: one row per task (its earliest occurrence), timed before all-day on the same day, at most five rows with an "And N more" link to Tasks. Daily repeats, flexible weekly/monthly repeats (they have their own cards), done, skipped and archived tasks are left out. The `my-day` result gains `upcoming` and `upcomingTotal`. Events join this card once calendars are approved. No migration.
+
 ## Recording an approval
 
 Add decision ID, date, approved choice, alternatives considered, rationale, affected requirements/files and migration impact (if applicable). Do not mark an item confirmed based on an agent suggestion alone. If replacing a decision, retain its history and link the replacement. CORE-01 evidence is recorded separately; outstanding domain/provider/platform spikes are not implicitly completed by it.

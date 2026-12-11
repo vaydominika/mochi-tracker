@@ -24,6 +24,7 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - **Still waiting** for the things that slipped past their day, each with a kind **Do today** button.
 - **Quick add** for anything you think of right there and then.
 - Cards for the flexible repeats you can do *whenever* this week or month.
+- **Coming up**, a little peek at the next six days (daily repeats left out, so the rarer things stand out).
 
 ### 📝 Tasks
 - Add a task with just a title, or give it a date, a time, notes, a priority and a category.

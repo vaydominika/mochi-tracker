@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase, type Prisma } from "@mochi/db";
 import { Temporal } from "@js-temporal/polyfill";
-import { canonicalTimezone, myDayLimit, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
+import { canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
 import { plannedSlots, slotDueAt, type RepeatPlan } from "./recurrence";
 
@@ -187,10 +187,24 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
         // Weekly and monthly repeats that can be done any day of the current period.
         tx.taskOccurrence.findMany({ where: { ...live, ...flexibleKeys, windowStart: { lte: day }, dueDate: { gte: day } }, select, orderBy: [{ dueDate: "asc" }, { id: "asc" }], take: myDayLimit }),
       ]);
+      // Coming up: the next few days, one row per task. Daily repeats happen
+      // every day anyway, so they would only crowd out the rarer things.
+      const horizon = asDate(Temporal.PlainDate.from(date).add({ days: upcomingDays }).toString());
+      const upcomingRows = await tx.taskOccurrence.findMany({
+        where: { ...live, status: "pending", dueDate: { gt: day, lte: horizon }, NOT: flexibleKeys, task: { archivedAt: null, OR: [{ repeatFrequency: null }, { repeatFrequency: { not: "daily" } }] } },
+        select, orderBy: [{ dueDate: "asc" }, { dueAt: "asc" }, { id: "asc" }], take: 500,
+      });
+      const seen = new Set<string>();
+      const upcoming: typeof upcomingRows = [];
+      for (const row of upcomingRows) {
+        if (!seen.has(row.task.id)) { seen.add(row.task.id); upcoming.push(row); }
+      }
+      upcoming.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || byDueTime(left, right));
       const toRecord = ({ task, ...occurrence }: (typeof today)[number]) => publicTask(task, occurrence);
       overdue.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || byDueTime(left, right));
       flexible.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || left.task.title.localeCompare(right.task.title) || left.id.localeCompare(right.id));
-      return { kind: "my-day", date, timezone, today: today.sort(byDueTime).map(toRecord), overdue: overdue.map(toRecord), overdueTotal, flexible: flexible.map(toRecord) };
+      return { kind: "my-day", date, timezone, today: today.sort(byDueTime).map(toRecord), overdue: overdue.map(toRecord), overdueTotal, flexible: flexible.map(toRecord),
+        upcoming: upcoming.slice(0, upcomingLimit).map(toRecord), upcomingTotal: upcoming.length };
     }
     if (command.kind === "get-task") {
       await generateAllRepeats(tx, userId, false);
