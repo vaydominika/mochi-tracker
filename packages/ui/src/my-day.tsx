@@ -238,7 +238,11 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
               <ul className="day-list">{group.tasks.map((task) => {
                 const isDone = task.occurrence.status === "completed";
                 const time = task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : null;
-                const detail = isDone && task.occurrence.completedAt ? `Done at ${formatPreferenceTime(new Date(task.occurrence.completedAt), preferences)}` : [time, task.priority === "high" ? "Important" : null].filter(Boolean).join(" · ");
+                // Several times a day: "1 of 2 today", as on the design board.
+                const times = task.repeat?.times ?? [];
+                const place = task.occurrence.dueTime ? times.indexOf(task.occurrence.dueTime) + 1 : 0;
+                const slot = times.length > 1 && place > 0 ? `${place} of ${times.length} today` : null;
+                const detail = isDone && task.occurrence.completedAt ? `Done at ${formatPreferenceTime(new Date(task.occurrence.completedAt), preferences)}` : [time, slot, task.priority === "high" ? "Important" : null].filter(Boolean).join(" · ");
                 return <li key={task.occurrence.id} className={`day-row${isDone ? " is-done" : ""}`}>
                   <Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} />
                   <div className="day-row-content"><strong>{task.title}</strong>{detail && <span>{detail}</span>}</div>

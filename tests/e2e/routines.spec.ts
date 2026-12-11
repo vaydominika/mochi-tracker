@@ -5,7 +5,7 @@ import { testDatabase, verifiedAccount } from "./account-fixtures";
 
 const call = (context: APIRequestContext, data: unknown) => context.post("/api/v1/tasks", { data });
 const draft: TaskDraft = { title: "Plan dinner", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null };
-const daily: RepeatRule = { frequency: "daily", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep" };
+const daily: RepeatRule = { frequency: "daily", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep", times: [] };
 function day(offset = 0) { return new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10); }
 async function createTask(context: APIRequestContext, fields: Partial<TaskDraft>) {
   const result = taskResultSchema.parse(await (await call(context, { kind: "create-task", commandId: randomUUID(), draft: { ...draft, ...fields } })).json());

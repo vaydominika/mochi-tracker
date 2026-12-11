@@ -35,6 +35,7 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 
 ### 🔁 Repeating tasks
 - Daily, weekly, on chosen weekdays, monthly or yearly, every so many days, weeks, months or years.
+- **Several times a day**, such as the litter box at 09:00 and 19:00. Each time is its own little tick, so the morning one can be done while the evening one waits ("1 of 2 today").
 - "Any day this week" or "any day this month" for the flexible ones.
 - An optional end date, and a **Let missed ones go** choice so a busy week does not pile up.
 - Skip a single time without touching the rest.

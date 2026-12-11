@@ -133,8 +133,8 @@ test("Coming up peeks at the next six days, one row per task, without daily repe
     const day = (offset: number) => dayInZone(zone, offset);
     const dentist = await createTask(owner.context, { title: "Dentist", dueDate: day(2), dueTime: "10:15", timezone: zone });
     const tyres = await createTask(owner.context, { title: "Winter tyres", dueDate: day(1), timezone: zone });
-    const bins = await createTask(owner.context, { title: "Put the bins out", dueDate: day(3), timezone: zone, repeat: { frequency: "weekly", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep" } });
-    await createTask(owner.context, { title: "Feed the fish", dueDate: day(0), timezone: zone, repeat: { frequency: "daily", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep" } });
+    const bins = await createTask(owner.context, { title: "Put the bins out", dueDate: day(3), timezone: zone, repeat: { frequency: "weekly", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep", times: [] } });
+    await createTask(owner.context, { title: "Feed the fish", dueDate: day(0), timezone: zone, repeat: { frequency: "daily", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep", times: [] } });
     await createTask(owner.context, { title: "Today's errand", dueDate: day(0), timezone: zone });
     await createTask(owner.context, { title: "Too far away", dueDate: day(7), timezone: zone });
     const done = await createTask(owner.context, { title: "Done early", dueDate: day(2), timezone: zone });

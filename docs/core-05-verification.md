@@ -1,6 +1,6 @@
 # CORE-05 repeating tasks verification (first slice)
 
-Date: 2026-12-10. Authorized scope: repeating tasks (daily, weekly, chosen weekdays, monthly, yearly, every N), with My Day's weekly/monthly "whenever" cards. Multiple slots per day (REC-02), repeat-after-completion (REC-08), pause (REC-10), single-occurrence edits beyond skip (REC-12), relative monthly patterns (REC-14), reminders and automatic carry-forward are not included.
+Date: 2026-12-10. Authorized scope: repeating tasks (daily, weekly, chosen weekdays, monthly, yearly, every N), with My Day's weekly/monthly "whenever" cards. Multiple slots per day (REC-02) followed on 2026-12-11 as a proposed timed-slots slice (see decisions.md); repeat-after-completion (REC-08), pause (REC-10), single-occurrence edits beyond skip (REC-12), relative monthly patterns (REC-14), reminders and automatic carry-forward are not included.
 
 ## Implemented behavior
 

@@ -13,7 +13,7 @@ export class TaskProblem extends Error {
 }
 const categorySelect = { id: true, name: true, color: true, icon: true, version: true } as const;
 const ruleFields = { repeatFrequency: true, repeatInterval: true, repeatWeekdays: true, repeatFlexible: true, repeatStart: true, repeatUntil: true,
-  repeatTime: true, repeatTimezone: true, repeatWeekStart: true, repeatMissed: true, repeatThrough: true } as const;
+  repeatTime: true, repeatTimes: true, repeatTimezone: true, repeatWeekStart: true, repeatMissed: true, repeatThrough: true } as const;
 const taskFields = { id: true, title: true, notes: true, priority: true, version: true, archivedAt: true, createdAt: true, category: { select: categorySelect }, ...ruleFields } as const;
 const occurrenceFields = { id: true, nominalKey: true, windowStart: true, dueDate: true, dueTime: true, timezone: true, dueAt: true, status: true, completedAt: true } as const;
 // Enough occurrences to choose the one a task shows: the one-off, every pending
@@ -39,7 +39,7 @@ function publicTask(task: TaskFields, occurrence: Occurrence): TaskRecord {
   return { id: task.id, title: task.title, notes: task.notes, priority: task.priority as TaskRecord["priority"], category: task.category as TaskRecord["category"], version: task.version,
     archivedAt: task.archivedAt?.toISOString() ?? null, createdAt: task.createdAt.toISOString(),
     repeat: task.repeatFrequency ? { frequency: task.repeatFrequency as RepeatFrequency, interval: task.repeatInterval, weekdays: task.repeatWeekdays, flexible: task.repeatFlexible,
-      until: dateOnly(task.repeatUntil), missed: task.repeatMissed as "keep" | "skip", start: dateOnly(task.repeatStart)! } : null,
+      until: dateOnly(task.repeatUntil), missed: task.repeatMissed as "keep" | "skip", times: task.repeatTimes, start: dateOnly(task.repeatStart)! } : null,
     occurrence: { id: occurrence.id, windowStart: dateOnly(occurrence.windowStart), dueDate: dateOnly(occurrence.dueDate), dueTime: occurrence.dueTime, timezone: occurrence.timezone,
       dueAt: occurrence.dueAt?.toISOString() ?? null, status: occurrence.status as TaskRecord["occurrence"]["status"], completedAt: occurrence.completedAt?.toISOString() ?? null },
   };
@@ -76,18 +76,18 @@ function rulePlan(task: RuleFields): RepeatPlan {
 function ruleColumns(draft: TaskDraft, weekStart: number) {
   const repeat = draft.repeat;
   if (!repeat || !draft.dueDate) {
-    return { repeatFrequency: null, repeatInterval: 1, repeatWeekdays: [], repeatFlexible: false, repeatStart: null, repeatUntil: null, repeatTime: null, repeatTimezone: null, repeatWeekStart: 1, repeatMissed: "keep", repeatThrough: null };
+    return { repeatFrequency: null, repeatInterval: 1, repeatWeekdays: [], repeatFlexible: false, repeatStart: null, repeatUntil: null, repeatTime: null, repeatTimes: [] as string[], repeatTimezone: null, repeatWeekStart: 1, repeatMissed: "keep", repeatThrough: null };
   }
   const weekdays = repeat.frequency === "weekly" && !repeat.flexible && repeat.weekdays.length === 0 ? [Temporal.PlainDate.from(draft.dueDate).dayOfWeek] : repeat.weekdays;
   return { repeatFrequency: repeat.frequency, repeatInterval: repeat.interval, repeatWeekdays: weekdays, repeatFlexible: repeat.flexible, repeatStart: asDate(draft.dueDate),
-    repeatUntil: repeat.until ? asDate(repeat.until) : null, repeatTime: draft.dueTime, repeatTimezone: canonicalTimezone(draft.timezone!)!, repeatWeekStart: weekStart, repeatMissed: repeat.missed, repeatThrough: null };
+    repeatUntil: repeat.until ? asDate(repeat.until) : null, repeatTime: draft.dueTime, repeatTimes: repeat.flexible ? [] : repeat.times, repeatTimezone: canonicalTimezone(draft.timezone!)!, repeatWeekStart: weekStart, repeatMissed: repeat.missed, repeatThrough: null };
 }
 type RuleColumns = ReturnType<typeof ruleColumns>;
 // Whether the schedule itself changed; the week start and cursor are bookkeeping.
 function sameSchedule(task: RuleFields, columns: RuleColumns) {
   return task.repeatFrequency === columns.repeatFrequency && task.repeatInterval === columns.repeatInterval && task.repeatWeekdays.join() === columns.repeatWeekdays.join()
     && task.repeatFlexible === columns.repeatFlexible && dateOnly(task.repeatStart) === dateOnly(columns.repeatStart) && dateOnly(task.repeatUntil) === dateOnly(columns.repeatUntil)
-    && task.repeatTime === columns.repeatTime && task.repeatTimezone === columns.repeatTimezone && task.repeatMissed === columns.repeatMissed;
+    && task.repeatTime === columns.repeatTime && task.repeatTimes.join() === columns.repeatTimes.join() && task.repeatTimezone === columns.repeatTimezone && task.repeatMissed === columns.repeatMissed;
 }
 
 // Creates the repeats that have come due since the cursor, plus the next one.
@@ -104,8 +104,10 @@ async function generateRepeats(tx: Tx, userId: string, task: RuleFields) {
   const { past, next } = plannedSlots(plan, floor, today);
   const slots = next ? [...past, next] : past;
   if (slots.length > 0) {
-    await tx.taskOccurrence.createMany({ skipDuplicates: true, data: slots.map((slot) => ({ userId, taskId: task.id, nominalKey: slot.key, windowStart: asDate(slot.windowStart), dueDate: asDate(slot.dueDate),
-      dueTime: plan.flexible ? null : task.repeatTime, timezone, dueAt: plan.flexible ? null : slotDueAt(slot.dueDate, task.repeatTime, timezone) })) });
+    // Several times a day: one occurrence per time, keyed by day and time.
+    const times: (string | null)[] = plan.flexible ? [null] : task.repeatTimes.length > 0 ? task.repeatTimes : [task.repeatTime];
+    await tx.taskOccurrence.createMany({ skipDuplicates: true, data: slots.flatMap((slot) => times.map((time) => ({ userId, taskId: task.id, nominalKey: task.repeatTimes.length > 0 ? `${slot.key}@${time}` : slot.key,
+      windowStart: asDate(slot.windowStart), dueDate: asDate(slot.dueDate), dueTime: time, timezone, dueAt: slotDueAt(slot.dueDate, time, timezone) }))) });
   }
   // "Let missed ones go": a repeat whose day or period has ended is skipped, keeping its history.
   if (task.repeatMissed === "skip") {
@@ -262,7 +264,9 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
         if (from > command.to) { continue; }
         for (const slot of slotsBetween(rulePlan(task), from, command.to, 64)) {
           if (planned.length >= 5000) { break; }
-          planned.push({ taskId: task.id, title: task.title, date: slot.dueDate, time: task.repeatTime, categoryColor: task.category?.color ?? null });
+          for (const time of task.repeatTimes.length > 0 ? task.repeatTimes : [task.repeatTime]) {
+            planned.push({ taskId: task.id, title: task.title, date: slot.dueDate, time, categoryColor: task.category?.color ?? null });
+          }
         }
       }
       planned.sort((left, right) => left.date.localeCompare(right.date) || (left.time ?? "~").localeCompare(right.time ?? "~") || left.title.localeCompare(right.title));
