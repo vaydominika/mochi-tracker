@@ -69,5 +69,5 @@ test("missing Google configuration leaves email sign-in usable", async ({ page }
   await page.goto("/");
   await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("temporarily unavailable");
-  await expect(page.getByLabel("Email address", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
 });

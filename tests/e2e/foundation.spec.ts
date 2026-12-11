@@ -5,7 +5,7 @@ test("sign-in screen fits the viewport and supports keyboard use", async ({ page
   page.on("pageerror", (error) => { errors.push(error.message); });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome back.", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Email address", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { defaultTaskQuery, taskResultSchema, type MyDay, type RepeatRule, type TaskDraft, type TaskRecord } from "@mochi/api-contracts";
 import { testDatabase, verifiedAccount } from "./account-fixtures";
-import { choosePreference } from "./preference-controls";
+import { choosePreference, showDayPart } from "./preference-controls";
 
 const call = (context: APIRequestContext, data: unknown) => context.post("/api/v1/tasks", { data });
 function dayInZone(timezone: string, offsetDays = 0) {
@@ -173,8 +173,11 @@ test("the task editor sets up a weekly repeat and My Day shows it", async ({ pag
     await createTask(owner.context, { title: "Change the bedding", repeat: { ...daily, frequency: "weekly", flexible: true } });
     await page.goto("/"); await page.getByRole("button", { name: "Tasks", exact: true }).click();
     await page.getByRole("button", { name: "Add task", exact: true }).click();
-    await page.getByLabel("Task title", { exact: true }).fill("Bins out");
+    await page.getByLabel("What needs doing?", { exact: true }).fill("Bins out");
+    await page.getByRole("button", { name: "Change", exact: true }).click();
     await choosePreference(page, "Repeat", "Weekly");
+    await expect(page.getByRole("button", { name: "Today", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Pick a date…", exact: true }).click();
     await expect(page.getByLabel("Starts on", { exact: true })).toHaveValue(dayInZone("UTC"));
     const today = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long" }).format(new Date());
     await expect(page.getByRole("button", { name: today, exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -198,14 +201,16 @@ test("the task editor sets up a weekly repeat and My Day shows it", async ({ pag
 
     // Editing shows the saved rule.
     await row.getByRole("button", { name: "Edit task Bins out", exact: true }).click();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
     await expect(page.getByLabel("Let missed ones go", { exact: true })).toBeChecked();
     await expect(page.getByRole("button", { name: "Sunday", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Close dialog", exact: true }).click();
 
     await page.getByRole("button", { name: "My Day", exact: true }).first().click();
+    await expect(page.getByRole("checkbox", { name: "Done: Bins out", exact: true })).toBeChecked();
+    await showDayPart(page, "This week");
     const whenever = page.getByRole("region", { name: "This week, whenever", exact: true });
     await expect(whenever).toContainText("Change the bedding");
-    await expect(page.getByRole("checkbox", { name: "Done: Bins out", exact: true })).toBeChecked();
     await whenever.getByRole("checkbox", { name: "Done: Change the bedding", exact: true }).click();
     await expect(whenever.getByRole("checkbox", { name: "Done: Change the bedding", exact: true })).toBeChecked();
     await page.screenshot({ path: test.info().outputPath("repeat-my-day.png"), fullPage: true });
@@ -222,6 +227,7 @@ test("a repeat still waiting can be skipped from My Day and undone", async ({ pa
     const task = await createTask(owner.context, { title: "Feed the fish" });
     await rewind(task.id, 1);
     await page.goto("/");
+    await showDayPart(page, /^Waiting ·/);
     const waiting = page.getByRole("region", { name: "Still waiting for you", exact: true });
     await expect(waiting).toContainText("since yesterday");
     await expect(waiting.getByRole("button", { name: "Do today: Feed the fish", exact: true })).toHaveCount(0);

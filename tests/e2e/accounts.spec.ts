@@ -176,9 +176,9 @@ test.describe("CORE-02 accounts", () => {
   test("browser registration, email verification, login, profile and logout", async ({ page }) => {
     const email = fixtureEmail();
     await page.goto("/");
-    await page.getByRole("button", { name: "Create an account", exact: true }).click();
+    await page.getByRole("button", { name: "New here? Create an account", exact: true }).click();
     await page.getByLabel("Your name", { exact: true }).fill("A quiet little tester");
-    await page.getByLabel("Email address", { exact: true }).fill(email);
+    await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
     await page.getByRole("button", { name: "Create account", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Check your email");
@@ -187,12 +187,12 @@ test.describe("CORE-02 accounts", () => {
     await page.getByRole("button", { name: "Confirm email", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Email confirmed");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page.getByLabel("Email address", { exact: true }).fill(email);
+    await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(fixturePassword);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByRole("button", { name: "Skip setup", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), / })).toBeVisible();
-    await page.getByRole("banner").getByRole("button", { name: /^Settings/ }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByLabel("Your name", { exact: true }).fill("Updated tester");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Your name has been saved.");
