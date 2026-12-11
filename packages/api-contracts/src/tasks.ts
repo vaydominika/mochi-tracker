@@ -57,7 +57,7 @@ export type TaskRecord = z.infer<typeof taskSchema>;
 export const taskQuerySchema = z.object({
   search: z.string().trim().max(100), archived: z.boolean(), category: z.union([z.literal("all"), z.literal("none"), z.uuid()]),
   priority: z.enum(["all", "low", "normal", "high"]), schedule: z.enum(["all", "dated", "undated"]), status: z.enum(["all", ...taskStatuses]),
-  sort: z.enum(["newest", "priority", "title"]), page: z.number().int().min(0).max(1000),
+  sort: z.enum(["soonest", "newest", "priority", "title"]), page: z.number().int().min(0).max(1000),
 }).strict();
 export type TaskQuery = z.infer<typeof taskQuerySchema>;
 export const myDayLimit = 100;
@@ -98,4 +98,4 @@ export type MyDay = Extract<TaskResult, { kind: "my-day" }>;
 export class TaskActionError extends Error {
   constructor(message: string, public readonly code: string) { super(message); }
 }
-export const defaultTaskQuery: TaskQuery = { search: "", archived: false, category: "all", priority: "all", schedule: "all", status: "all", sort: "newest", page: 0 };
+export const defaultTaskQuery: TaskQuery = { search: "", archived: false, category: "all", priority: "all", schedule: "all", status: "all", sort: "soonest", page: 0 };

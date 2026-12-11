@@ -87,6 +87,8 @@ The user approved DEC-20/36 on 2026-11-29, following Electron's earlier selectio
 
 2026-12-10 — PLT-06 / SYS-06 look settings: the user authorized a Settings switch to hide the Mochi mascot and an appearance choice of light, dark or match this device. Both are account settings in `UserSettings` (additive migration `20261210000700_look_settings`), saved at once from a new **Appearance** tab and applied on every client when its settings load (AC-16). Hiding Mochi keeps the small brand logo, since it is the app's mark rather than a reaction. Custom themes (SYS-07) remain later scope.
 
+2026-12-11 — TSK-11 "Soonest first" sort (proposed, awaiting the user's review): the user asked for overnight work from the backlog and the design canvas, whose Tasks board shows "Sort: soonest first". Tasks gains that sort and it becomes the default (alternatives: keep newest first as default). Order: to-do tasks with a date by the date of the occurrence each task shows (still-waiting ones first), timed before all-day on the same day, then undated to-do tasks, then done or skipped tasks; ties by title. A flexible weekly/monthly repeat counts from the last day of its period. The order is computed from the shown occurrence on the server (at most the 5,000 retained tasks), then paged. No migration.
+
 ## Recording an approval
 
 Add decision ID, date, approved choice, alternatives considered, rationale, affected requirements/files and migration impact (if applicable). Do not mark an item confirmed based on an agent suggestion alone. If replacing a decision, retain its history and link the replacement. CORE-01 evidence is recorded separately; outstanding domain/provider/platform spikes are not implicitly completed by it.
