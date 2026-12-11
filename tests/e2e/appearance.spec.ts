@@ -14,7 +14,7 @@ const background = (page: Page) => page.evaluate(() => getComputedStyle(document
 const pageMascots = (page: Page) => page.locator(".mochi-mascot:not(.brand-mark):visible");
 
 async function openAppearance(page: Page) {
-  await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
 }
@@ -65,7 +65,8 @@ test("Mochi can be hidden from Settings; it stays hidden after a refresh and on 
     await page.getByRole("button", { name: "Back to My Day", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: /^Good / })).toBeVisible();
     await expect(pageMascots(page)).toHaveCount(0);
-    await expect(page.locator(".brand-mark")).toBeVisible();
+    // The phone layout has no wordmark (design board 3); elsewhere the logo stays.
+    if (!test.info().project.name.startsWith("phone")) { await expect(page.locator(".brand-mark")).toBeVisible(); }
     // Core actions are unaffected: quick add, then tick it off without the cheer.
     const quick = page.getByLabel("Add a task for today", { exact: true });
     await quick.fill("Water the basil"); await quick.press("Enter");

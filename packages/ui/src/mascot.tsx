@@ -1,10 +1,13 @@
-export type MochiMood = "hello" | "cheer" | "waiting" | "empty" | "sleepy";
+export type MochiMood = "hello" | "happy" | "cheer" | "waiting" | "empty" | "sleepy";
 
 const ink = "var(--mochi-ink)";
 
 function Eyes({ mood }: { mood: MochiMood }) {
   if (mood === "cheer") {
     return <path d="M41 59q5-6 10 0M69 59q5-6 10 0" stroke={ink} strokeWidth="3" fill="none" strokeLinecap="round" />;
+  }
+  if (mood === "happy") {
+    return <path d="M42 58q4-4 8 0M70 58q4-4 8 0" stroke={ink} strokeWidth="3" fill="none" strokeLinecap="round" />;
   }
   if (mood === "sleepy") {
     return <path d="M41 57q5 4 10 0M69 57q5 4 10 0" stroke={ink} strokeWidth="3" fill="none" strokeLinecap="round" />;

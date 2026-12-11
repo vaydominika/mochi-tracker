@@ -1,26 +1,43 @@
 "use client";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
-import { Dialog, Tabs } from "radix-ui";
-import { defaultTaskQuery, formatPreferenceDate, formatPreferenceTime, TaskActionError, type AccountClient, type AccountUser, type Preferences, type TaskRecord, type TaskCategory, type TaskCommand, type TaskQuery, type TaskResult } from "@mochi/api-contracts";
+import { Dialog, DropdownMenu, Tabs } from "radix-ui";
+import { categoryColors, defaultTaskQuery, formatPreferenceDate, formatPreferenceTime, TaskActionError, type AccountClient, type AccountUser, type Preferences, type TaskRecord, type TaskCategory, type TaskCommand, type TaskQuery, type TaskResult } from "@mochi/api-contracts";
 import { FoundationScreen } from "./foundation-screen";
 import { Button } from "./components/button";
-import { Disclosure } from "./components/disclosure";
-import { PreferenceSelect } from "./components/preference-picker";
 import { TaskEditor } from "./task-editor";
-import { CategoryEditor, categorySymbols } from "./category-editor";
+import { CategoryEditor } from "./category-editor";
 import { Mochi } from "./mascot";
 import { repeatLabel } from "./repeat";
 
 type TaskUndo = { kind: "archive" | "complete" | "skip"; task: TaskRecord };
 type TaskDialog = { kind: "edit"; task: TaskRecord | null; commandId: string } | { kind: "delete"; task: TaskRecord } | { kind: "categories" };
+const sortLabels: Record<TaskQuery["sort"], string> = { newest: "newest first", priority: "important first", title: "A to Z" };
+const nextSort: Record<TaskQuery["sort"], TaskQuery["sort"]> = { newest: "priority", priority: "title", title: "newest" };
+function todayIn(timezone: string) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+// A pending task whose day has passed in its own timezone is "still waiting".
+function isLate(task: TaskRecord) {
+  const due = task.occurrence;
+  return due.status === "pending" && Boolean(due.dueDate && due.timezone) && due.dueDate! < todayIn(due.timezone!);
+}
 function dueLabel(task: TaskRecord, preferences: Preferences) {
   const due = task.occurrence;
   if (!due.dueDate) { return "No due date"; }
   // The date-only intent is formatted without shifting it to a different zone.
   const date = formatPreferenceDate(new Date(`${due.dueDate}T12:00:00Z`), { ...preferences, timezone: "UTC" });
+  const zone = due.timezone && due.timezone !== preferences.timezone ? ` · ${due.timezone}` : "";
   // An any-day-this-week or month repeat is open until the end of its period.
-  if (task.repeat?.flexible) { return `Any day until ${date} · ${due.timezone}`; }
-  return `${date} · ${due.dueAt ? formatPreferenceTime(new Date(due.dueAt), { ...preferences, timezone: due.timezone! }) : "All day"} · ${due.timezone}`;
+  if (task.repeat?.flexible) { return `Any day until ${date}${zone}`; }
+  return `${date} · ${due.dueAt ? formatPreferenceTime(new Date(due.dueAt), { ...preferences, timezone: due.timezone! }) : "All day"}${zone}`;
+}
+function rowMeta(task: TaskRecord, preferences: Preferences, late: boolean) {
+  const parts = [late ? `Still waiting · was due ${dueLabel(task, preferences)}` : dueLabel(task, preferences)];
+  if (task.priority === "high") { parts.push("Important"); }
+  if (task.repeat) { parts.push(repeatLabel(task.repeat)); }
+  if (task.occurrence.status === "completed") { parts.unshift("Done"); }
+  if (task.occurrence.status === "skipped") { parts.unshift("Skipped"); }
+  return parts.join(" · ");
 }
 
 export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings, onHome, onTasks }: {
@@ -56,6 +73,13 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
     }).catch(() => { if (current) { setLoadError("We couldn’t load your tasks. Check your connection and try again."); setLoading(false); } });
     return () => { current = false; active.current = false; };
   }, [client, query, attempt]);
+
+  // Search as you type, after a short pause; Enter searches at once.
+  useEffect(() => {
+    if (search === query.search) { return; }
+    const timer = setTimeout(() => { setLoading(true); setQuery((current) => ({ ...current, search, page: 0 })); }, 350);
+    return () => { clearTimeout(timer); };
+  }, [search, query.search]);
 
   function refresh() { setLoading(true); setAttempt((value) => value + 1); }
   function changeQuery(next: TaskQuery) { setLoading(true); setQuery(next); }
@@ -97,47 +121,65 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
 
   return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="tasks" onTasks={onTasks} onHome={onHome}>
     <main id="main-content" className="tasks-view">
-      <nav className="mobile-workspace-nav" aria-label="Workspace"><button onClick={onHome}>My Day</button><span aria-current="page">Tasks</span></nav>
-      <div className="tasks-heading"><div className="tasks-title"><Mochi mood="hello" size={64} /><div><h1>Tasks</h1><p>A little room for what needs doing.</p></div></div><Button ref={addButton} onClick={(event) => { open({ kind: "edit", task: null, commandId: crypto.randomUUID() }, event); }}>Add task</Button></div>
-      <Tabs.Root value={query.archived ? "archived" : "active"} onValueChange={(value) => { changeQuery({ ...query, archived: value === "archived", page: 0 }); }} className="task-tabs">
-        <Tabs.List aria-label="Task view"><Tabs.Trigger value="active">Active</Tabs.Trigger><Tabs.Trigger value="archived">Archived</Tabs.Trigger></Tabs.List>
-      </Tabs.Root>
-      <div className="task-toolbar">
-        <form className="task-search" onSubmit={(event) => { event.preventDefault(); changeQuery({ ...query, search, page: 0 }); }}><label className="sr-only" htmlFor={`${filterId}-search`}>Search tasks</label><input id={`${filterId}-search`} placeholder="Search tasks and notes…" maxLength={100} value={search} onChange={(event) => { setSearch(event.target.value); }} /><Button type="submit" variant="outline">Search</Button></form>
-        <Button variant="outline" onClick={(event) => { open({ kind: "categories" }, event); }}>Categories</Button>
+      <div className="tasks-heading"><div className="tasks-title"><Mochi mood="hello" size={64} /><div><h1>Tasks</h1><p>A little room for what needs doing.</p></div></div>
+        <div className="tasks-heading-actions"><Button variant="outline" onClick={(event) => { open({ kind: "categories" }, event); }}>Categories</Button><Button ref={addButton} onClick={(event) => { open({ kind: "edit", task: null, commandId: crypto.randomUUID() }, event); }}><svg className="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg>Add task</Button></div>
       </div>
-      <Disclosure label="Filters and sorting"><div className="task-filters">
-        <div className="account-field"><label htmlFor={`${filterId}-category`}>Filter category</label><PreferenceSelect id={`${filterId}-category`} value={query.category} onChange={(value) => { changeQuery({ ...query, category: value, page: 0 }); }} disabled={busy} options={[{ value: "all", label: "All categories" }, { value: "none", label: "No category" }, ...categories.map((category) => ({ value: category.id, label: category.name }))]} /></div>
-        <div className="account-field"><label htmlFor={`${filterId}-priority`}>Filter priority</label><PreferenceSelect id={`${filterId}-priority`} value={query.priority} onChange={(value) => { changeQuery({ ...query, priority: value as TaskQuery["priority"], page: 0 }); }} disabled={busy} options={[{ value: "all", label: "All priorities" }, { value: "high", label: "High" }, { value: "normal", label: "Normal" }, { value: "low", label: "Low" }]} /></div>
-        <div className="account-field"><label htmlFor={`${filterId}-schedule`}>Filter due date</label><PreferenceSelect id={`${filterId}-schedule`} value={query.schedule} onChange={(value) => { changeQuery({ ...query, schedule: value as TaskQuery["schedule"], page: 0 }); }} disabled={busy} options={[{ value: "all", label: "Any date" }, { value: "dated", label: "With a due date" }, { value: "undated", label: "No due date" }]} /></div>
-        <div className="account-field"><label htmlFor={`${filterId}-status`}>Filter status</label><PreferenceSelect id={`${filterId}-status`} value={query.status} onChange={(value) => { changeQuery({ ...query, status: value as TaskQuery["status"], page: 0 }); }} disabled={busy} options={[{ value: "all", label: "To do and done" }, { value: "pending", label: "Still to do" }, { value: "completed", label: "Done" }]} /></div>
-        <div className="account-field"><label htmlFor={`${filterId}-sort`}>Sort tasks</label><PreferenceSelect id={`${filterId}-sort`} value={query.sort} onChange={(value) => { changeQuery({ ...query, sort: value as TaskQuery["sort"], page: 0 }); }} disabled={busy} options={[{ value: "newest", label: "Newest first" }, { value: "priority", label: "Priority" }, { value: "title", label: "Title" }]} /></div>
-      </div></Disclosure>
+      <div className="task-toolbar">
+        <Tabs.Root value={query.archived ? "archived" : "active"} onValueChange={(value) => { changeQuery({ ...query, archived: value === "archived", page: 0 }); }} className="task-tabs">
+          <Tabs.List aria-label="Task view"><Tabs.Trigger value="active">Active{!query.archived && data && !loading ? ` · ${data.total}` : ""}</Tabs.Trigger><Tabs.Trigger value="archived">Archived</Tabs.Trigger></Tabs.List>
+        </Tabs.Root>
+        <form className="task-search" role="search" onSubmit={(event) => { event.preventDefault(); changeQuery({ ...query, search, page: 0 }); }}><label className="sr-only" htmlFor={`${filterId}-search`}>Search tasks</label><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg><input id={`${filterId}-search`} type="search" placeholder="Search tasks and notes…" maxLength={100} value={search} onChange={(event) => { setSearch(event.target.value); }} /></form>
+      </div>
+      <div className="task-chips" role="group" aria-label="Filter tasks">
+        <button type="button" className={`filter-chip${query.category === "all" ? " is-on" : ""}`} aria-pressed={query.category === "all"} onClick={() => { changeQuery({ ...query, category: "all", page: 0 }); }}>Everything</button>
+        {categories.map((category) => { const on = query.category === category.id; return <button type="button" key={category.id} className={`filter-chip category-${category.color}${on ? " is-on" : ""}`} aria-pressed={on} onClick={() => { changeQuery({ ...query, category: on ? "all" : category.id, page: 0 }); }}>{category.name}</button>; })}
+        <span className="task-chips-divider" aria-hidden="true" />
+        <button type="button" className={`filter-chip filter-plain${query.priority === "high" ? " is-on" : ""}`} aria-pressed={query.priority === "high"} onClick={() => { changeQuery({ ...query, priority: query.priority === "high" ? "all" : "high", page: 0 }); }}>Important only</button>
+        <button type="button" className={`filter-chip filter-plain${query.schedule === "dated" ? " is-on" : ""}`} aria-pressed={query.schedule === "dated"} onClick={() => { changeQuery({ ...query, schedule: query.schedule === "dated" ? "all" : "dated", page: 0 }); }}>Has a date</button>
+        {!query.archived && <button type="button" className={`filter-chip filter-plain${query.status === "pending" ? " is-on" : ""}`} aria-pressed={query.status === "pending"} onClick={() => { changeQuery({ ...query, status: query.status === "pending" ? "all" : "pending", page: 0 }); }}>Hide done</button>}
+        <span className="task-chips-spacer" />
+        <button type="button" className="sort-button" onClick={() => { changeQuery({ ...query, sort: nextSort[query.sort], page: 0 }); }}>Sort: {sortLabels[query.sort]}</button>
+      </div>
       {message && !dialog && <p className={`account-message${cheer ? " task-cheer" : ""}`} role="status">{cheer && <Mochi mood="cheer" size={44} />}<span>{message} {undo && <button className="inline-action" disabled={busy} onClick={() => { void (undo.kind === "archive" ? archive(undo.task, false) : complete(undo.task, false)); }}>{undo.kind === "archive" ? "Undo archive" : "Undo"}</button>}</span></p>}
       {error && !dialog && <p className="account-error" role="alert">{error}</p>}
       <section aria-label="Task list" aria-busy={loading}>
         {loading ? <p role="status" className="task-empty">Opening your tasks…</p> : loadError ? <div className="task-empty"><p role="alert" className="account-error">{loadError}</p><Button variant="outline" onClick={refresh}>Try again</Button></div> : data?.tasks.length ? <>
-          <ul className="task-list">{data.tasks.map((task) => { const done = task.occurrence.status === "completed"; return <li key={task.id} className={`task-row${done ? " is-done" : ""}`}>
-            {!query.archived && <button role="checkbox" aria-checked={done} className="task-check" aria-disabled={busy} onClick={() => { if (!busy) { void complete(task, !done); } }} aria-label={`Done: ${task.title}`}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12.5l4 4 8-9" /></svg></button>}
+          <ul className="task-list">{data.tasks.map((task) => { const done = task.occurrence.status === "completed"; const late = isLate(task); return <li key={task.id} className={`task-row${done ? " is-done" : ""}`}>
+            {!query.archived && <button role="checkbox" aria-checked={done} className={`task-check${late ? " is-late" : ""}`} aria-disabled={busy} onClick={() => { if (!busy) { void complete(task, !done); } }} aria-label={`Done: ${task.title}`}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12.5l4 4 8-9" /></svg></button>}
             <div className="task-row-content"><button className="task-title" onClick={(event) => { open({ kind: "edit", task, commandId: crypto.randomUUID() }, event); }} aria-label={`Edit task ${task.title}`}>{task.title}</button>
-              <p className="task-due">{dueLabel(task, preferences)}</p>
-              {task.notes && <p className="task-notes">{task.notes}</p>}
-              <div className="task-tags">{done && <span className="done-tag">Done</span>}{task.occurrence.status === "skipped" && <span className="skipped-tag">Skipped</span>}{task.repeat && <span className="repeat-tag"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg>{repeatLabel(task.repeat)}</span>}{task.category && <span className={`category-chip category-${task.category.color}`}><span aria-hidden="true">{categorySymbols[task.category.icon]}</span> {task.category.name}</span>}<span className={`priority-tag priority-${task.priority}`}>{task.priority[0]!.toUpperCase() + task.priority.slice(1)} priority</span></div>
+              <p className={`task-due${late ? " is-late" : ""}`}>{rowMeta(task, preferences, late)}</p>
             </div>
-            <div className="task-actions">{task.repeat && !query.archived && task.occurrence.status === "pending" && <button disabled={busy} onClick={() => { void skip(task); }} aria-label={`Skip this time: ${task.title}`}>Skip</button>}<button disabled={busy} onClick={() => { void archive(task, !query.archived); }} aria-label={`${query.archived ? "Restore" : "Archive"} task ${task.title}`}>{query.archived ? "Restore" : "Archive"}</button><button disabled={busy} onClick={(event) => { open({ kind: "delete", task }, event); }} aria-label={`Delete task ${task.title}`}>Delete</button></div>
+            {task.category && <span className={`category-chip category-${task.category.color}`}>{task.category.name}</span>}
+            <DropdownMenu.Root modal={false}>
+              <DropdownMenu.Trigger id={`${filterId}-more-${task.id}`} className="task-more" disabled={busy} aria-label={`More for ${task.title}`}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></DropdownMenu.Trigger>
+              <DropdownMenu.Portal><DropdownMenu.Content className="task-menu" align="end" sideOffset={4}>
+                {task.repeat && !query.archived && task.occurrence.status === "pending" && <DropdownMenu.Item className="task-menu-item" onSelect={() => { void skip(task); }}>Skip this time</DropdownMenu.Item>}
+                <DropdownMenu.Item className="task-menu-item" onSelect={() => { void archive(task, !query.archived); }}>{query.archived ? "Restore" : "Archive"}</DropdownMenu.Item>
+                <DropdownMenu.Item className="task-menu-item is-danger" onSelect={() => { returnFocus.current = document.getElementById(`${filterId}-more-${task.id}`); setError(""); setErrorCode(""); setMessage(""); setDialog({ kind: "delete", task }); }}>Delete…</DropdownMenu.Item>
+              </DropdownMenu.Content></DropdownMenu.Portal>
+            </DropdownMenu.Root>
           </li>; })}</ul>
           <div className="task-pagination"><p>{query.page * 30 + 1}–{query.page * 30 + data.tasks.length} of {data.total}</p><Button variant="outline" disabled={query.page === 0} onClick={() => { changeQuery({ ...query, page: query.page - 1 }); }}>Previous</Button><Button variant="outline" disabled={(query.page + 1) * 30 >= data.total} onClick={() => { changeQuery({ ...query, page: query.page + 1 }); }}>Next</Button></div>
         </> : <div className="task-empty"><Mochi mood="empty" size={110} /><h2>{query.search || query.category !== "all" || query.priority !== "all" || query.schedule !== "all" || query.status !== "all" ? "No tasks match these filters." : query.archived ? "No archived tasks." : "What’s on your mind?"}</h2><p>{query.archived ? "Archived tasks will stay here until you restore or delete them." : "Add a task with a due date, or leave it open for whenever you’re ready."}</p></div>}
       </section>
     </main>
     <Dialog.Root open={dialog !== null} onOpenChange={(open) => { if (!open && !busy) { setDialog(null); setError(""); } }}>
-      <Dialog.Portal><Dialog.Overlay className="task-modal-overlay" /><Dialog.Content className="task-modal" onEscapeKeyDown={(event) => { if (busy) { event.preventDefault(); } }} onOpenAutoFocus={(event) => { if (dialog?.kind === "delete") { event.preventDefault(); cancelDelete.current?.focus(); } }} onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocus.current && document.contains(returnFocus.current) ? returnFocus.current : addButton.current)?.focus(); }}>
+      <Dialog.Portal><Dialog.Overlay className="task-modal-overlay" /><Dialog.Content className={`task-modal${dialog?.kind === "edit" ? " task-modal-editor" : ""}`} aria-describedby={dialog?.kind === "edit" ? undefined : `${filterId}-dialog-help`} onEscapeKeyDown={(event) => { if (busy) { event.preventDefault(); } }} onOpenAutoFocus={(event) => { if (dialog?.kind === "delete") { event.preventDefault(); cancelDelete.current?.focus(); } }} onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocus.current && document.contains(returnFocus.current) ? returnFocus.current : addButton.current)?.focus(); }}>
         <div className="task-modal-heading"><div className="task-modal-title"><Mochi mood={dialog?.kind === "delete" ? "waiting" : "hello"} size={44} /><Dialog.Title>{dialog?.kind === "edit" ? (dialog.task ? "Edit task" : "Add a task") : dialog?.kind === "delete" ? "Delete this task?" : "Categories"}</Dialog.Title></div><Dialog.Close className="task-modal-close" disabled={busy} aria-label="Close dialog">×</Dialog.Close></div>
-        <Dialog.Description className="field-help">{dialog?.kind === "delete" ? "This permanently removes the task and all its history. This cannot be undone." : dialog?.kind === "categories" ? "Give related tasks a name, colour and icon." : "A title is enough. Add the other details whenever they help."}</Dialog.Description>
+        {dialog?.kind !== "edit" && <Dialog.Description id={`${filterId}-dialog-help`} className="field-help">{dialog?.kind === "delete" ? "This permanently removes the task and all its history. This cannot be undone." : "Give related tasks a name, colour and icon."}</Dialog.Description>}
         {error && <p className="account-error" role="alert">{error}</p>}{message && <p className="account-message" role="status">{message}</p>}
         {dialog?.kind === "edit" && <>
           {errorCode === "STALE" && dialog.task && <Button variant="outline" disabled={busy} onClick={() => { void perform({ kind: "get-task", id: dialog.task!.id }).then((result) => { if (result?.kind === "task") { setDialog({ ...dialog, task: result.task }); } }); }}>Discard changes and reload</Button>}
-          <TaskEditor key={`${dialog.task?.id ?? dialog.commandId}-${dialog.task?.version ?? 0}`} task={dialog.task} preferences={preferences} categories={categories} busy={busy} onSave={async (draft) => {
+          <TaskEditor key={`${dialog.task?.id ?? dialog.commandId}-${dialog.task?.version ?? 0}`} task={dialog.task} preferences={preferences} categories={categories} busy={busy}
+            onCancel={() => { setDialog(null); setError(""); }}
+            onArchive={dialog.task && !query.archived ? () => { const task = dialog.task!; setDialog(null); void archive(task, true); } : undefined}
+            onDelete={dialog.task ? () => { setError(""); setDialog({ kind: "delete", task: dialog.task! }); } : undefined}
+            onCreateCategory={async (name) => {
+              const result = await perform({ kind: "create-category", commandId: crypto.randomUUID(), draft: { name, color: categoryColors[categories.length % categoryColors.length]!, icon: "home" } });
+              if (result?.kind !== "category") { return null; }
+              setCategories((previous) => [...previous, result.category].sort((a, b) => a.name.localeCompare(b.name))); return result.category;
+            }}
+            onSave={async (draft) => {
             const result = await perform(dialog.task ? { kind: "update-task", id: dialog.task.id, version: dialog.task.version, draft } : { kind: "create-task", commandId: dialog.commandId, draft });
             if (result?.kind === "task") { setMessage(dialog.task ? "Task saved." : "Task added."); setDialog(null); setUndo(null); setCheer(false); if (!dialog.task) { setSearch(""); changeQuery({ ...defaultTaskQuery }); } else { refresh(); } }
           }} />

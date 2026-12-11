@@ -3,7 +3,6 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { formatPreferenceDate, formatPreferenceTime, TaskActionError, type AccountClient, type AccountUser, type MyDay, type Preferences, type TaskCommand, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { FoundationScreen } from "./foundation-screen";
 import { Button } from "./components/button";
-import { categorySymbols } from "./category-editor";
 import { Mochi, type MochiMood } from "./mascot";
 import { repeatLabel } from "./repeat";
 
@@ -77,6 +76,8 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
   const [title, setTitle] = useState("");
   const [commandId, setCommandId] = useState(() => crypto.randomUUID());
   const [now, setNow] = useState(() => new Date());
+  // On a phone, My Day shows one part at a time (design board 3).
+  const [phoneTab, setPhoneTab] = useState<"today" | "week" | "waiting">("today");
   const active = useRef(false);
   const todayHeading = useRef<HTMLHeadingElement>(null);
   const prefix = useId();
@@ -139,7 +140,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
     if (!day) { return; }
     const result = await perform({ kind: "reschedule-task", id: task.id, version: task.version, dueDate: day.date });
     if (result?.kind !== "task") { return; }
-    setMessage(`“${task.title}” is now on today’s list.`); setUndo(null);
+    setMessage(`“${task.title}” is now on today’s list.`); setUndo(null); setPhoneTab("today");
     todayHeading.current?.focus();
     refresh();
   }
@@ -178,7 +179,6 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
 
   return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="home" onTasks={onTasks}>
     <main id="main-content" className="day-view my-day">
-      <nav className="mobile-workspace-nav" aria-label="Workspace"><span aria-current="page">My Day</span><button onClick={onTasks}>Tasks</button></nav>
       <div className="my-day-heading">
         <div>
           <p className="day-date">{weekday}, <time dateTime={dateNow}>{formatPreferenceDate(now, preferences)}</time></p>
@@ -194,10 +194,20 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
         <Button type="submit" disabled={busy || !day}>Add</Button>
       </form>
 
+      {day && <div className="day-progress phone-only">
+        <svg className="day-progress-track" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="100" height="14" rx="7" className="track" />{done > 0 && <rect width={Math.max(14, Math.round(done * 100 / today.length))} height="14" rx="7" className="fill" />}</svg>
+        <span>{today.length ? `${done} of ${today.length} done` : "Nothing planned yet."}</span>
+      </div>}
+      {day && <div className="day-tabs phone-only" role="group" aria-label="Show">
+        <button type="button" aria-pressed={phoneTab === "today"} onClick={() => { setPhoneTab("today"); }}>Today</button>
+        <button type="button" aria-pressed={phoneTab === "week"} onClick={() => { setPhoneTab("week"); }}>This week</button>
+        <button type="button" className="day-tab-waiting" aria-pressed={phoneTab === "waiting"} onClick={() => { setPhoneTab("waiting"); }}>Waiting · {waiting}</button>
+      </div>}
+
       {message && <p className={`account-message${cheer ? " task-cheer" : ""}`} role="status">{cheer && <Mochi mood="cheer" size={44} />}<span>{message} {undo && <button className="inline-action" disabled={busy} onClick={() => { void complete(undo, false); }}>Undo</button>}</span></p>}
       {error && <p className="account-error" role="alert">{error}</p>}
 
-      {loading ? <p role="status" className="task-empty">Opening your day…</p> : loadError || !day ? <div className="task-empty"><p role="alert" className="account-error">{loadError}</p><Button variant="outline" onClick={() => { setLoading(true); refresh(); }}>Try again</Button></div> : <div className="my-day-columns">
+      {loading ? <p role="status" className="task-empty">Opening your day…</p> : loadError || !day ? <div className="task-empty"><p role="alert" className="account-error">{loadError}</p><Button variant="outline" onClick={() => { setLoading(true); refresh(); }}>Try again</Button></div> : <div className="my-day-columns" data-tab={phoneTab}>
         <section className="my-day-today" aria-labelledby={`${prefix}-today`}>
           <h2 id={`${prefix}-today`} ref={todayHeading} tabIndex={-1} className="sr-only">Today</h2>
           {groups.length === 0 ? <div className="my-day-empty"><Mochi mood="empty" size={96} /><h3>Nothing planned for today.</h3><p>Add something above, or give a task today’s date in Tasks.</p></div> : groups.map((group) => {
@@ -212,7 +222,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
                   <Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} />
                   <div className="day-row-content"><strong>{task.title}</strong>{detail && <span>{detail}</span>}</div>
                   <RepeatMark task={task} />
-                  {task.category && <span className={`category-chip category-${task.category.color}`}><span aria-hidden="true">{categorySymbols[task.category.icon]}</span> {task.category.name}</span>}
+                  {task.category && <span className={`category-chip category-${task.category.color}`}>{task.category.name}</span>}
                 </li>;
               })}</ul>
             </section>;
@@ -239,6 +249,8 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
             })}</ul>
             {day.overdueTotal > overdue.length && <p className="field-help">And {day.overdueTotal - overdue.length} more. <button className="inline-action" onClick={onTasks}>See them all</button></p>}
           </section>}
+          {flexible.length === 0 && <p className="day-card phone-only phone-empty-week">Nothing to fit in this week. Lovely.</p>}
+          {overdue.length === 0 && <p className="day-card phone-only phone-empty-waiting">Nothing is waiting for you. Lovely.</p>}
           {[{ key: "week", title: "This week, whenever", rows: thisWeek }, { key: "month", title: "This month, whenever", rows: thisMonth }].filter((card) => card.rows.length > 0).map((card) => <section key={card.key} className="day-card day-whenever" aria-labelledby={`${prefix}-${card.key}`}>
             <h2 id={`${prefix}-${card.key}`}>{card.title}</h2>
             <ul>{card.rows.map((task) => {

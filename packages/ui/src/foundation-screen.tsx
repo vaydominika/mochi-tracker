@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import type { Preferences } from "@mochi/api-contracts";
 import { Brand } from "./brand";
-import { HeaderAccount } from "./header-account";
 
 export interface FoundationScreenProps {
   apiBaseUrl?: string;
@@ -24,21 +23,30 @@ function TasksIcon() {
   return <svg className="rail-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1.5" /><circle cx="4.5" cy="12" r="1.5" /><circle cx="4.5" cy="18" r="1.5" /></svg>;
 }
 
-export function FoundationScreen({ accountName, onSettings, onTasks, onHome, activeView = "home", children }: FoundationScreenProps) {
-  return (
-    <div className="mochi-shell">
-      <a className="skip-link" href="#main-content">Skip to content</a>
-      <header className="brand-bar">
-        <Brand />
-        {onSettings ? <HeaderAccount name={accountName ?? "Your space"} onSettings={onSettings} /> : <span className="brand-caption">A little room for everyday life.</span>}
-      </header>
+function GearIcon() {
+  return <svg className="rail-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9.4 3-.5 2-1.7 1-2-.6-2.6 4.5L4.2 11v2l-1.6 1.1 2.6 4.5 2-.6 1.7 1 .5 2h5.2l.5-2 1.7-1 2 .6 2.6-4.5-1.6-1.1v-2l1.6-1.1-2.6-4.5-2 .6-1.7-1-.5-2Z" /><circle cx="12" cy="12" r="3" /></svg>;
+}
 
+// The signed-in frame (design canvas boards 2 and 3). On wide screens a side rail
+// holds the name, the places and the account card; on a phone the same places
+// become a tab bar along the bottom.
+export function FoundationScreen({ accountName, onSettings, onTasks, onHome, activeView = "home", children }: FoundationScreenProps) {
+  const name = accountName ?? "Your space";
+  return (
+    <div className="mochi-shell app-shell">
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="workspace">
-        <aside className="workspace-rail" aria-label="Your space">
+        <nav className="workspace-rail" aria-label="Workspace">
+          <span className="rail-brand"><Brand /></span>
           {activeView === "home" ? <span className="rail-current" aria-current="page"><DayIcon /> My Day</span> : <button className="workspace-nav-item" onClick={onHome}><DayIcon /> My Day</button>}
           {onTasks && (activeView === "tasks" ? <span className="rail-current" aria-current="page"><TasksIcon /> Tasks</span> : <button className="workspace-nav-item" onClick={onTasks}><TasksIcon /> Tasks</button>)}
-          <p className="rail-note">Life happens.<br />Mochi remembers.</p>
-        </aside>
+          {onSettings && <button className="workspace-nav-item rail-settings-tab" onClick={onSettings}><GearIcon /> Settings</button>}
+          {onSettings && <div className="rail-account">
+            <span className="rail-avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase() || "M"}</span>
+            <span className="rail-name" title={name}>{name}</span>
+            <button className="rail-settings" type="button" aria-label="Settings" title="Settings" onClick={onSettings}><GearIcon /></button>
+          </div>}
+        </nav>
         {children}
       </div>
     </div>

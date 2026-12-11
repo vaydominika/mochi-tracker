@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { taskResultSchema, type MyDay, type TaskDraft, type TaskRecord } from "@mochi/api-contracts";
 import { testDatabase, verifiedAccount } from "./account-fixtures";
+import { showDayPart } from "./preference-controls";
 
 const draft: TaskDraft = { title: "Plan dinner", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null };
 const call = (context: APIRequestContext, data: unknown) => context.post("/api/v1/tasks", { data });
@@ -85,7 +86,7 @@ test("My Day shows an empty day, quick-adds, cheers on completion and brings wai
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), Mochi$/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Nothing planned for today.", exact: true })).toBeVisible();
-    await expect(page.getByText("Nothing planned yet.")).toBeVisible();
+    await expect(page.getByText("Nothing planned yet.").filter({ visible: true })).toBeVisible();
 
     const quick = page.getByLabel("Add a task for today", { exact: true });
     await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -100,7 +101,8 @@ test("My Day shows an empty day, quick-adds, cheers on completion and brings wai
     await check.focus(); await page.keyboard.press("Space");
     await expect(check).toBeChecked(); await expect(check).toBeFocused();
     await expect(page.getByRole("main").getByRole("status").first()).toContainText("Yay! “Water the basil” is done.");
-    await expect(page.getByText("All 1 done. Lovely work.")).toBeVisible();
+    // The summary card on wide screens; the progress bar on a phone.
+    await expect(page.locator(".day-summary p, .day-progress span").filter({ visible: true })).toHaveText(/^(All 1 done\. Lovely work\.|1 of 1 done)$/);
     await expect(page.getByText("All done for today. Splendid!")).toBeAttached();
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(check).not.toBeChecked();
@@ -109,6 +111,7 @@ test("My Day shows an empty day, quick-adds, cheers on completion and brings wai
     await createTask(owner.context, { title: "Return library books", dueDate: dayInZone("UTC", -2), timezone: "UTC" });
     await page.reload();
     await expect(page.getByRole("region", { name: /^Morning/ })).toContainText("08:00 · Important");
+    await showDayPart(page, /^Waiting ·/);
     const waiting = page.getByRole("region", { name: "Still waiting for you", exact: true });
     await expect(waiting).toContainText("Return library books");
     await page.screenshot({ path: test.info().outputPath("my-day.png"), fullPage: true });
