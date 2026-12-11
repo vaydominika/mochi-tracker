@@ -113,3 +113,20 @@ export function slotDueAt(date: string, time: string | null, timezone: string): 
   const instant = Temporal.PlainDate.from(date).toZonedDateTime({ timeZone: timezone, plainTime: { hour: hour!, minute: minute! } });
   return new Date(instant.epochMilliseconds);
 }
+
+// Fixed-day slots due from `from` to `to` (inclusive), for showing repeats that
+// have not been made yet. Flexible weekly/monthly plans have no single day and
+// give none. At most `limit` slots.
+export function slotsBetween(plan: RepeatPlan, from: string, to: string, limit = 400): Slot[] {
+  if (plan.flexible) { return []; }
+  const lower = Temporal.PlainDate.from(from);
+  const upper = Temporal.PlainDate.from(to);
+  const begin = lower.subtract({ years: plan.frequency === "yearly" ? plan.interval : 0, months: plan.frequency === "monthly" ? plan.interval : 0, weeks: plan.frequency === "weekly" ? plan.interval : 0, days: plan.frequency === "daily" ? plan.interval : 0 });
+  const slots: Slot[] = [];
+  for (const slot of slotsFrom(plan, begin)) {
+    const due = Temporal.PlainDate.from(slot.dueDate);
+    if (Temporal.PlainDate.compare(due, upper) > 0 || slots.length >= limit) { break; }
+    if (Temporal.PlainDate.compare(due, lower) >= 0) { slots.push(slot); }
+  }
+  return slots;
+}

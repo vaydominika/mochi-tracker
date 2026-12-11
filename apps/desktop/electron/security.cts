@@ -17,13 +17,14 @@ export function parseAccountCommand(input: unknown): DesktopAccountCommand {
         "list-tasks": ["kind", "query"], "get-task": ["kind", "id"], "create-task": ["kind", "commandId", "draft"],
         "update-task": ["kind", "id", "version", "draft"], "archive-task": ["kind", "id", "version", "archived"], "complete-task": ["kind", "id", "occurrenceId", "completed"], "skip-task": ["kind", "id", "occurrenceId"],
         "delete-task": ["kind", "id", "version"], "list-categories": ["kind"], "my-day": ["kind"], "reschedule-task": ["kind", "id", "version", "dueDate"], "create-category": ["kind", "commandId", "draft"], "update-category": ["kind", "id", "version", "draft"],
+        "calendar": ["kind", "from", "to"], "create-event": ["kind", "commandId", "draft"], "update-event": ["kind", "id", "version", "draft"], "delete-event": ["kind", "id", "version"],
       };
       const allowed = typeof input.kind === "string" ? fields[input.kind] : undefined;
       if (!allowed || Object.keys(input).some((key) => !allowed.includes(key))) { break; }
       for (const key of ["draft", "query"]) {
         const nested = input[key];
         if (nested !== undefined) {
-          const keys = key === "query" ? ["search", "archived", "category", "priority", "schedule", "status", "sort", "page"] : String(input.kind).endsWith("category") ? ["name", "color", "icon"] : ["title", "notes", "priority", "categoryId", "dueDate", "dueTime", "timezone", "repeat"];
+          const keys = key === "query" ? ["search", "archived", "category", "priority", "schedule", "status", "sort", "page"] : String(input.kind).endsWith("category") ? ["name", "color", "icon"] : String(input.kind).endsWith("event") ? ["title", "notes", "allDay", "startDate", "endDate", "startTime", "endTime", "timezone"] : ["title", "notes", "priority", "categoryId", "dueDate", "dueTime", "timezone", "repeat"];
           if (!nested || typeof nested !== "object" || Array.isArray(nested) || Object.keys(nested).some((field) => !keys.includes(field))) { throw new Error("Invalid task request."); }
         }
       }

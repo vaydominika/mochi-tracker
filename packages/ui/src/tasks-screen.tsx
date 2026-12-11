@@ -40,9 +40,9 @@ function rowMeta(task: TaskRecord, preferences: Preferences, late: boolean) {
   return parts.join(" · ");
 }
 
-export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings, onHome, onTasks }: {
+export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings, onHome, onTasks, onCalendar }: {
   client: AccountClient; user: AccountUser; preferences: Preferences; apiBaseUrl: string;
-  onSettings: () => void; onHome: () => void; onTasks: () => void;
+  onSettings: () => void; onHome: () => void; onTasks: () => void; onCalendar?: () => void;
 }) {
   const [query, setQuery] = useState<TaskQuery>(defaultTaskQuery);
   const [search, setSearch] = useState("");
@@ -119,7 +119,7 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
     else { refresh(); }
   }
 
-  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="tasks" onTasks={onTasks} onHome={onHome}>
+  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="tasks" onTasks={onTasks} onHome={onHome} onCalendar={onCalendar}>
     <main id="main-content" className="tasks-view">
       <div className="tasks-heading"><div className="tasks-title"><Mochi mood="hello" size={64} /><div><h1>Tasks</h1><p>A little room for what needs doing.</p></div></div>
         <div className="tasks-heading-actions"><Button variant="outline" onClick={(event) => { open({ kind: "categories" }, event); }}>Categories</Button><Button ref={addButton} onClick={(event) => { open({ kind: "edit", task: null, commandId: crypto.randomUUID() }, event); }}><svg className="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg>Add task</Button></div>

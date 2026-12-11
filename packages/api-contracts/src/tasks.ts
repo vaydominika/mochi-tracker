@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalTimezone } from "./preferences";
+import { calendarDateSchema, eventDraftSchema, eventSchema, plannedRepeatSchema, calendarEventLimit } from "./calendar";
 
 export const categoryColors = ["matcha", "sakura", "taro", "sesame"] as const;
 export const categoryIcons = ["home", "paw", "heart", "book", "work", "leaf"] as const;
@@ -85,6 +86,11 @@ export const taskCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("list-categories") }).strict(),
   z.object({ kind: z.literal("create-category"), commandId: z.uuid(), draft: categoryDraftSchema }).strict(),
   z.object({ kind: z.literal("update-category"), ...identity, draft: categoryDraftSchema }).strict(),
+  // The calendar reads tasks and events for a range of local days (at most six weeks).
+  z.object({ kind: z.literal("calendar"), from: calendarDateSchema, to: calendarDateSchema }).strict(),
+  z.object({ kind: z.literal("create-event"), commandId: z.uuid(), draft: eventDraftSchema }).strict(),
+  z.object({ kind: z.literal("update-event"), ...identity, draft: eventDraftSchema }).strict(),
+  z.object({ kind: z.literal("delete-event"), ...identity }).strict(),
 ]);
 export type TaskCommand = z.infer<typeof taskCommandSchema>;
 export const taskResultSchema = z.discriminatedUnion("kind", [
@@ -96,10 +102,15 @@ export const taskResultSchema = z.discriminatedUnion("kind", [
   // flexible holds weekly/monthly repeats that can be done any day of the current period.
   // upcoming holds a peek at the next six days: one row per task, daily repeats left out.
   z.object({ kind: z.literal("my-day"), date: z.iso.date(), timezone: z.string(), today: z.array(taskSchema).max(myDayLimit), overdue: z.array(taskSchema).max(myDayLimit), overdueTotal: z.number().int().nonnegative(), flexible: z.array(taskSchema).max(myDayLimit),
-    upcoming: z.array(taskSchema).max(upcomingLimit), upcomingTotal: z.number().int().nonnegative() }).strict(),
+    upcoming: z.array(taskSchema).max(upcomingLimit), upcomingTotal: z.number().int().nonnegative(), upcomingEvents: z.array(eventSchema).max(upcomingLimit) }).strict(),
+  // tasks are the occurrences in the range (done ones too); planned are repeats not made yet.
+  z.object({ kind: z.literal("calendar"), from: z.iso.date(), to: z.iso.date(), timezone: z.string(), events: z.array(eventSchema).max(calendarEventLimit),
+    tasks: z.array(taskSchema).max(2000), planned: z.array(plannedRepeatSchema).max(5000) }).strict(),
+  z.object({ kind: z.literal("event"), event: eventSchema }).strict(),
 ]);
 export type TaskResult = z.infer<typeof taskResultSchema>;
 export type MyDay = Extract<TaskResult, { kind: "my-day" }>;
+export type CalendarView = Extract<TaskResult, { kind: "calendar" }>;
 export class TaskActionError extends Error {
   constructor(message: string, public readonly code: string) { super(message); }
 }
