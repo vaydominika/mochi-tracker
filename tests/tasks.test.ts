@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { taskDraftSchema, taskCommandSchema, type TaskDraft } from "@mochi/api-contracts";
 import { taskDue } from "../apps/web/lib/task-due";
+import { compareSoonest } from "../apps/web/lib/task-order";
 import { parseAccountCommand } from "../apps/desktop/electron/security.cts";
 
 const draft: TaskDraft = { title: "A small task", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null };
@@ -47,4 +48,13 @@ test("My Day and reschedule commands accept only their own fields", () => {
   assert.deepEqual(parseAccountCommand({ action: "tasks", command: { kind: "my-day" } }), { action: "tasks", command: { kind: "my-day" } });
   assert.throws(() => parseAccountCommand({ action: "tasks", command: { kind: "my-day", userId: "forged" } }));
   assert.throws(() => parseAccountCommand({ action: "tasks", command: { kind: "reschedule-task", id, version: 1, dueDate: "2026-12-10", timezone: "UTC" } }));
+});
+test("soonest first puts waiting dated tasks first, timed before all-day, then undated, then done", () => {
+  const row = (status: "pending" | "completed" | "skipped", dueDate: string | null, dueAt: string | null) => ({ occurrence: { id: randomUUID(), windowStart: null, dueDate, dueTime: null, timezone: null, dueAt, status, completedAt: null } });
+  const rows = {
+    undated: row("pending", null, null), doneEarly: row("completed", "2026-01-01", null), lateAllDay: row("pending", "2026-12-14", null),
+    todayAllDay: row("pending", "2026-12-12", null), todayMorning: row("pending", "2026-12-12", "2026-12-12T08:00:00.000Z"), waiting: row("pending", "2026-12-08", null), skipped: row("skipped", "2026-12-10", null),
+  };
+  const order = Object.entries(rows).sort(([, left], [, right]) => compareSoonest(left, right)).map(([name]) => name);
+  assert.deepEqual(order, ["waiting", "todayMorning", "todayAllDay", "lateAllDay", "undated", "doneEarly", "skipped"]);
 });

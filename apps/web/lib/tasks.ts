@@ -4,6 +4,7 @@ import { getDatabase, type Prisma } from "@mochi/db";
 import { Temporal } from "@js-temporal/polyfill";
 import { canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
+import { compareSoonest } from "./task-order";
 import { plannedSlots, slotDueAt, type RepeatPlan } from "./recurrence";
 
 export class TaskProblem extends Error {
@@ -165,6 +166,15 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
         filters.push(query.status === "completed"
           ? { OR: [{ repeatFrequency: null, occurrences: { some: { ...once, status: "completed" } } }, repeatDone] }
           : { OR: [{ repeatFrequency: null, occurrences: { some: { ...once, status: "pending" } } }, { repeatFrequency: { not: null }, NOT: repeatDone }] });
+      }
+      if (query.sort === "soonest") {
+        // The order depends on the occurrence each task shows, which is chosen
+        // here rather than in SQL, so rank every match (at most 5,000) first.
+        const ranked: TaskRecord[] = [];
+        for (const task of await tx.task.findMany({ where, select: taskSelect(), take: 5000 })) { ranked.push(await present(tx, task)); }
+        ranked.sort((left, right) => compareSoonest(left, right) || left.title.localeCompare(right.title) || left.id.localeCompare(right.id));
+        const tasks = ranked.slice(query.page * 30, query.page * 30 + 30);
+        return { kind: "tasks", tasks, total: ranked.length, page: query.page, pageSize: 30 };
       }
       const orderBy: Prisma.TaskOrderByWithRelationInput[] = query.sort === "title" ? [{ title: "asc" }, { id: "asc" }] : query.sort === "priority" ? [{ priorityRank: "desc" }, { createdAt: "desc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "asc" }];
       const [tasks, total] = await Promise.all([tx.task.findMany({ where, select: taskSelect(), orderBy, take: 30, skip: query.page * 30 }), tx.task.count({ where })]);

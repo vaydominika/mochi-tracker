@@ -30,7 +30,7 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - Add a task with just a title, or give it a date, a time, notes, a priority and a category.
 - Categories come in your own colours and little icons. None are made for you without asking.
 - Tick things off and Mochi gives a small cheer, with an **Undo** if your finger slipped.
-- Search, filter by category, priority, dates or done-ness, and sort by newest, priority or title.
+- Search, filter by category, priority, dates or done-ness, and sort by soonest first (the default), newest, priority or title.
 - Archive what you would rather not see and restore it later, or delete it for good after a gentle "are you sure?".
 
 ### 🔁 Repeating tasks

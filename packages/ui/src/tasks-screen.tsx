@@ -11,8 +11,8 @@ import { repeatLabel } from "./repeat";
 
 type TaskUndo = { kind: "archive" | "complete" | "skip"; task: TaskRecord };
 type TaskDialog = { kind: "edit"; task: TaskRecord | null; commandId: string } | { kind: "delete"; task: TaskRecord } | { kind: "categories" };
-const sortLabels: Record<TaskQuery["sort"], string> = { newest: "newest first", priority: "important first", title: "A to Z" };
-const nextSort: Record<TaskQuery["sort"], TaskQuery["sort"]> = { newest: "priority", priority: "title", title: "newest" };
+const sortLabels: Record<TaskQuery["sort"], string> = { soonest: "soonest first", newest: "newest first", priority: "important first", title: "A to Z" };
+const nextSort: Record<TaskQuery["sort"], TaskQuery["sort"]> = { soonest: "newest", newest: "priority", priority: "title", title: "soonest" };
 function todayIn(timezone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
