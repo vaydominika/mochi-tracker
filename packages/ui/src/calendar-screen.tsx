@@ -31,6 +31,13 @@ const monthTitle = format({ month: "long", year: "numeric" });
 const dayTitle = format({ weekday: "long", day: "numeric", month: "long" });
 const weekdayShort = format({ weekday: "short" });
 const weekdayNarrow = format({ weekday: "narrow" });
+// "7 – 13 December 2026", or across months "28 December – 3 January 2027".
+function weekTitle(from: string, to: string) {
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  const start = format(sameMonth ? { day: "numeric" } : sameYear ? { day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" })(from);
+  return `${start} – ${format({ day: "numeric", month: "long", year: "numeric" })(to)}`;
+}
 
 function eventTime(event: CalendarEventRecord, date: string) {
   if (event.allDay) { return event.startDate === event.endDate ? "All day" : `All day · until ${format({ day: "numeric", month: "short" })(event.endDate)}`; }
@@ -42,12 +49,50 @@ function coversDay(event: CalendarEventRecord, date: string) { return event.star
 
 type Dialogs = { kind: "edit"; event: CalendarEventRecord | null; commandId: string; date: string } | { kind: "delete"; event: CalendarEventRecord } | null;
 
+// One day's events, then its tasks and planned repeats: the side panel in
+// Month and each day card in Week.
+function DayList({ date, events: dateEvents, tasks: dateTasks, planned: datePlanned, busy, preferences, onOpen, onComplete }: {
+date: string;
+events: CalendarEventRecord[];
+tasks: TaskRecord[];
+planned: PlannedRepeat[];
+busy: boolean;
+preferences: Parameters<typeof formatPreferenceTime>[1];
+onOpen: (next: Exclude<Dialogs, null>, event: MouseEvent<HTMLElement>) => void;
+onComplete: (task: TaskRecord, completed: boolean) => void;
+}) {
+  const taskTime = (task: TaskRecord) => task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : "Any time";
+  const plannedTime = (repeat: PlannedRepeat) => repeat.time ?? "Any time";
+  if (dateEvents.length + dateTasks.length + datePlanned.length === 0) {
+    return <div className="calendar-empty"><p>Nothing on this day. Lovely and open.</p><button type="button" className="inline-action" onClick={(event) => { onOpen({ kind: "edit", event: null, commandId: crypto.randomUUID(), date }, event); }} aria-label={`Add an event on ${dayTitle(date)}`}>Add an event</button></div>;
+  }
+  return <>
+    {dateEvents.length > 0 && <section aria-label="Events"><ul className="calendar-list">{dateEvents.map((event) => <li key={event.id} className="calendar-event">
+      <span className="calendar-when">{eventTime(event, date)}</span>
+      <button type="button" className="calendar-event-title" aria-label={`Edit event ${event.title}`} onClick={(click) => { onOpen({ kind: "edit", event, commandId: crypto.randomUUID(), date }, click); }}>{event.title}</button>
+      {event.notes && <span className="calendar-notes">{event.notes}</span>}
+    </li>)}</ul></section>}
+    {dateTasks.length + datePlanned.length > 0 && <section aria-label="Tasks"><h3 className="calendar-subhead">Tasks</h3><ul className="calendar-list">
+      {dateTasks.map((task) => { const done = task.occurrence.status === "completed"; const skipped = task.occurrence.status === "skipped"; return <li key={task.occurrence.id} className={`calendar-task${done || skipped ? " is-done" : ""}`}>
+        <button role="checkbox" aria-checked={done} className="task-check" aria-disabled={busy || skipped} onClick={() => { if (!busy && !skipped) { onComplete(task, !done); } }} aria-label={`Done: ${task.title}`}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12.5l4 4 8-9" /></svg></button>
+        <strong>{task.title}</strong><span className="calendar-when">{skipped ? "Skipped" : taskTime(task)}</span>
+      </li>; })}
+      {datePlanned.map((repeat) => <li key={`${repeat.taskId}-${repeat.date}-${repeat.time ?? ""}`} className="calendar-task is-planned">
+        <span className="repeat-mark calendar-planned-mark"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg></span>
+        <strong>{repeat.title}</strong><span className="calendar-when">{plannedTime(repeat)}<span className="sr-only">, a planned repeat</span></span>
+      </li>)}
+    </ul></section>}
+  </>;
+}
+
 export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettings, onHome, onTasks, onCalendar, onRoutines }: {
   client: AccountClient; user: AccountUser; preferences: Preferences; apiBaseUrl: string;
   onSettings: () => void; onHome: () => void; onTasks: () => void; onCalendar: () => void; onRoutines?: () => void;
 }) {
   const today = todayIn(preferences.timezone);
   const [month, setMonth] = useState(() => monthOf(today));
+  // Month shows the grid beside one day; Week lists seven days in full (CAL-01).
+  const [mode, setMode] = useState<"month" | "week">("month");
   const [selected, setSelected] = useState(today);
   const [view, setView] = useState<CalendarView | null>(null);
   const [loadedFor, setLoadedFor] = useState("");
@@ -67,8 +112,9 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
   const deleting = dialog?.kind === "delete";
   useEffect(() => { if (deleting) { cancelDelete.current?.focus(); } }, [deleting]);
   const prefix = useId();
-  const from = gridStart(month, preferences.weekStart);
-  const to = addDays(from, 41);
+  const weekFrom = addDays(selected, -((noon(selected).getUTCDay() - preferences.weekStart + 7) % 7));
+  const from = mode === "week" ? weekFrom : gridStart(month, preferences.weekStart);
+  const to = addDays(from, mode === "week" ? 6 : 41);
   const loading = loadedFor !== `${from}|${to}|${attempt}`;
 
   useEffect(() => {
@@ -102,6 +148,10 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
     setSelected(date);
     if (monthOf(date) !== month) { setMonth(monthOf(date)); }
   }
+  function step(direction: 1 | -1) {
+    if (mode === "week") { choose(addDays(selected, 7 * direction)); return; }
+    setMonth(addMonths(month, direction));
+  }
   async function complete(task: TaskRecord, completed: boolean) {
     const result = await perform({ kind: "complete-task", id: task.id, occurrenceId: task.occurrence.id, completed });
     if (result?.kind !== "task") { return; }
@@ -116,12 +166,8 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
   const dayEvents = (date: string) => events.filter((event) => coversDay(event, date));
   const dayTasks = (date: string) => tasks.filter((task) => task.occurrence.dueDate === date);
   const dayPlanned = (date: string) => planned.filter((repeat) => repeat.date === date);
-  const chosenEvents = dayEvents(selected);
-  const chosenTasks = dayTasks(selected);
-  const chosenPlanned = dayPlanned(selected);
   const weekdays = days.slice(0, 7);
-  const taskTime = (task: TaskRecord) => task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : "Any time";
-  const plannedTime = (repeat: PlannedRepeat) => repeat.time ?? "Any time";
+  const opening = loading && view?.from !== from;
 
   return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="calendar" onTasks={onTasks} onHome={onHome} onCalendar={onCalendar} onRoutines={onRoutines}>
     <main id="main-content" className="calendar-view">
@@ -131,18 +177,27 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
       </div>
 
       <div className="calendar-toolbar">
-        <h2 id={`${prefix}-month`} aria-live="polite">{monthTitle(`${month}-01`)}</h2>
+        <h2 id={`${prefix}-month`} aria-live="polite">{mode === "week" ? weekTitle(from, to) : monthTitle(`${month}-01`)}</h2>
         <div className="calendar-steps">
-          <button type="button" className="calendar-step" aria-label="Previous month" onClick={() => { setMonth(addMonths(month, -1)); }}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" /></svg></button>
+          <div className="editor-segments calendar-modes" role="group" aria-label="Show">
+            <button type="button" aria-pressed={mode === "month"} onClick={() => { setMode("month"); setMonth(monthOf(selected)); }}>Month</button>
+            <button type="button" aria-pressed={mode === "week"} onClick={() => { setMode("week"); }}>Week</button>
+          </div>
+          <button type="button" className="calendar-step" aria-label={mode === "week" ? "Previous week" : "Previous month"} onClick={() => { step(-1); }}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" /></svg></button>
           <button type="button" className="filter-chip" onClick={() => { setMonth(monthOf(today)); setSelected(today); }}>Today</button>
-          <button type="button" className="calendar-step" aria-label="Next month" onClick={() => { setMonth(addMonths(month, 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7" /></svg></button>
+          <button type="button" className="calendar-step" aria-label={mode === "week" ? "Next week" : "Next month"} onClick={() => { step(1); }}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7" /></svg></button>
         </div>
       </div>
 
       {message && !dialog && <p className="account-message" role="status">{message}</p>}
       {error && !dialog && <p className="account-error" role="alert">{error}</p>}
 
-      {loadError ? <div className="task-empty"><p role="alert" className="account-error">{loadError}</p><Button variant="outline" onClick={refresh}>Try again</Button></div> : <div className="calendar-columns">
+      {loadError ? <div className="task-empty"><p role="alert" className="account-error">{loadError}</p><Button variant="outline" onClick={refresh}>Try again</Button></div> : mode === "week" ? <section className="calendar-week" aria-labelledby={`${prefix}-month`} aria-busy={loading}>
+        {opening ? <p role="status" className="field-help">Opening your calendar…</p> : <ol className="calendar-week-days">{Array.from({ length: 7 }, (_, index) => addDays(from, index)).map((date) => <li key={date} className={`calendar-week-day${date === today ? " is-today" : ""}`} aria-labelledby={`${prefix}-week-${date}`}>
+          <h3 id={`${prefix}-week-${date}`}><span className="calendar-week-name">{weekdayShort(date)}</span> <span className="calendar-week-date">{format({ day: "numeric", month: "short" })(date)}</span>{date === today && <span className="calendar-today-tag"> · Today</span>}</h3>
+          <DayList date={date} events={dayEvents(date)} tasks={dayTasks(date)} planned={dayPlanned(date)} busy={busy} preferences={preferences} onOpen={open} onComplete={(task, completed) => { void complete(task, completed); }} />
+        </li>)}</ol>}
+      </section> : <div className="calendar-columns">
         <section className="calendar-month" aria-labelledby={`${prefix}-month`} aria-busy={loading}>
           <div className="calendar-weekdays" aria-hidden="true">{weekdays.map((date) => <span key={date}><span className="wide-only">{weekdayShort(date)}</span><span className="narrow-only">{weekdayNarrow(date)}</span></span>)}</div>
           <div className="calendar-grid">{days.map((date) => {
@@ -160,23 +215,7 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
 
         <aside className="calendar-day-panel" aria-labelledby={`${prefix}-day`}>
           <h2 id={`${prefix}-day`}>{dayTitle(selected)}{selected === today && <span className="calendar-today-tag"> · Today</span>}</h2>
-          {loading && view?.from !== from ? <p role="status" className="field-help">Opening your calendar…</p> : chosenEvents.length + chosenTasks.length + chosenPlanned.length === 0 ? <div className="calendar-empty"><p>Nothing on this day. Lovely and open.</p><button type="button" className="inline-action" onClick={(event) => { open({ kind: "edit", event: null, commandId: crypto.randomUUID(), date: selected }, event); }}>Add an event</button></div> : <>
-            {chosenEvents.length > 0 && <section aria-label="Events"><ul className="calendar-list">{chosenEvents.map((event) => <li key={event.id} className="calendar-event">
-              <span className="calendar-when">{eventTime(event, selected)}</span>
-              <button type="button" className="calendar-event-title" aria-label={`Edit event ${event.title}`} onClick={(click) => { open({ kind: "edit", event, commandId: crypto.randomUUID(), date: selected }, click); }}>{event.title}</button>
-              {event.notes && <span className="calendar-notes">{event.notes}</span>}
-            </li>)}</ul></section>}
-            {chosenTasks.length + chosenPlanned.length > 0 && <section aria-label="Tasks"><h3 className="calendar-subhead">Tasks</h3><ul className="calendar-list">
-              {chosenTasks.map((task) => { const done = task.occurrence.status === "completed"; const skipped = task.occurrence.status === "skipped"; return <li key={task.occurrence.id} className={`calendar-task${done || skipped ? " is-done" : ""}`}>
-                <button role="checkbox" aria-checked={done} className="task-check" aria-disabled={busy || skipped} onClick={() => { if (!busy && !skipped) { void complete(task, !done); } }} aria-label={`Done: ${task.title}`}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12.5l4 4 8-9" /></svg></button>
-                <strong>{task.title}</strong><span className="calendar-when">{skipped ? "Skipped" : taskTime(task)}</span>
-              </li>; })}
-              {chosenPlanned.map((repeat) => <li key={`${repeat.taskId}-${repeat.date}`} className="calendar-task is-planned">
-                <span className="repeat-mark calendar-planned-mark"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg></span>
-                <strong>{repeat.title}</strong><span className="calendar-when">{plannedTime(repeat)}<span className="sr-only">, a planned repeat</span></span>
-              </li>)}
-            </ul></section>}
-          </>}
+          {opening ? <p role="status" className="field-help">Opening your calendar…</p> : <DayList date={selected} events={dayEvents(selected)} tasks={dayTasks(selected)} planned={dayPlanned(selected)} busy={busy} preferences={preferences} onOpen={open} onComplete={(task, completed) => { void complete(task, completed); }} />}
         </aside>
       </div>}
     </main>
