@@ -42,9 +42,9 @@ function coversDay(event: CalendarEventRecord, date: string) { return event.star
 
 type Dialogs = { kind: "edit"; event: CalendarEventRecord | null; commandId: string; date: string } | { kind: "delete"; event: CalendarEventRecord } | null;
 
-export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettings, onHome, onTasks, onCalendar }: {
+export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettings, onHome, onTasks, onCalendar, onRoutines }: {
   client: AccountClient; user: AccountUser; preferences: Preferences; apiBaseUrl: string;
-  onSettings: () => void; onHome: () => void; onTasks: () => void; onCalendar: () => void;
+  onSettings: () => void; onHome: () => void; onTasks: () => void; onCalendar: () => void; onRoutines?: () => void;
 }) {
   const today = todayIn(preferences.timezone);
   const [month, setMonth] = useState(() => monthOf(today));
@@ -123,7 +123,7 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
   const taskTime = (task: TaskRecord) => task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : "Any time";
   const plannedTime = (repeat: PlannedRepeat) => repeat.time ?? "Any time";
 
-  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="calendar" onTasks={onTasks} onHome={onHome} onCalendar={onCalendar}>
+  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="calendar" onTasks={onTasks} onHome={onHome} onCalendar={onCalendar} onRoutines={onRoutines}>
     <main id="main-content" className="calendar-view">
       <div className="tasks-heading">
         <div className="tasks-title"><Mochi mood="hello" size={64} /><div><h1>Calendar</h1><p>Your days, at a gentle glance.</p></div></div>

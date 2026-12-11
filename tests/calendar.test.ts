@@ -36,3 +36,7 @@ test("planned repeats list only fixed days inside the range", () => {
   assert.deepEqual(slotsBetween({ ...weekly, weekdays: [], flexible: true }, "2026-12-07", "2026-12-31"), []);
   assert.equal(slotsBetween({ ...weekly, frequency: "daily", weekdays: [] }, "2026-12-01", "2026-12-31", 10).length, 10);
 });
+test("routine previews can include any-day periods, counted on their last day", () => {
+  const flexible = { frequency: "weekly" as const, interval: 1, weekdays: [], flexible: true, start: "2026-12-01", until: null, weekStart: 1 };
+  assert.deepEqual(slotsBetween(flexible, "2026-12-12", "2027-12-31", 3, true).map((slot) => slot.dueDate), ["2026-12-13", "2026-12-20", "2026-12-27"]);
+});

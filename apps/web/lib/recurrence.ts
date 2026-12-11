@@ -114,11 +114,11 @@ export function slotDueAt(date: string, time: string | null, timezone: string): 
   return new Date(instant.epochMilliseconds);
 }
 
-// Fixed-day slots due from `from` to `to` (inclusive), for showing repeats that
-// have not been made yet. Flexible weekly/monthly plans have no single day and
-// give none. At most `limit` slots.
-export function slotsBetween(plan: RepeatPlan, from: string, to: string, limit = 400): Slot[] {
-  if (plan.flexible) { return []; }
+// Slots due from `from` to `to` (inclusive), for showing repeats that have not
+// been made yet. Flexible weekly/monthly plans have no single day, so they give
+// none unless asked for (then each period counts on its last day). At most `limit` slots.
+export function slotsBetween(plan: RepeatPlan, from: string, to: string, limit = 400, includeFlexible = false): Slot[] {
+  if (plan.flexible && !includeFlexible) { return []; }
   const lower = Temporal.PlainDate.from(from);
   const upper = Temporal.PlainDate.from(to);
   const begin = lower.subtract({ years: plan.frequency === "yearly" ? plan.interval : 0, months: plan.frequency === "monthly" ? plan.interval : 0, weeks: plan.frequency === "weekly" ? plan.interval : 0, days: plan.frequency === "daily" ? plan.interval : 0 });

@@ -64,9 +64,9 @@ function Check({ task, busy, onToggle }: { task: TaskRecord; busy: boolean; onTo
   </button>;
 }
 
-export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings, onTasks, onCalendar }: {
+export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings, onTasks, onCalendar, onRoutines }: {
   client: AccountClient; user: AccountUser; preferences: Preferences; apiBaseUrl: string;
-  onSettings: () => void; onTasks: () => void; onCalendar?: () => void;
+  onSettings: () => void; onTasks: () => void; onCalendar?: () => void; onRoutines?: () => void;
 }) {
   const [day, setDay] = useState<MyDay | null>(null);
   const [loading, setLoading] = useState(true);
@@ -198,7 +198,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
   const ring = 2 * Math.PI * 30;
   const groups = parts.map((group) => ({ ...group, tasks: today.filter((task) => partOfDay(task, preferences.timezone) === group.part) })).filter((group) => group.tasks.length > 0);
 
-  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="home" onTasks={onTasks} onCalendar={onCalendar}>
+  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="home" onTasks={onTasks} onCalendar={onCalendar} onRoutines={onRoutines}>
     <main id="main-content" className="day-view my-day">
       <div className="my-day-heading">
         <div>

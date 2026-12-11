@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase, type Prisma } from "@mochi/db";
 import { Temporal } from "@js-temporal/polyfill";
-import { calendarEventLimit, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
+import { calendarEventLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
 import { compareSoonest } from "./task-order";
 import { plannedSlots, slotDueAt, slotsBetween, type RepeatPlan } from "./recurrence";
@@ -128,7 +128,7 @@ function stale(): never { throw new TaskProblem(409, "STALE", "Another change wa
 export async function executeTaskCommand(userId: string, command: TaskCommand): Promise<TaskResult> {
   const result = await getDatabase().$transaction(async (tx) => {
     // Serialize owner mutations, including receipt claims, limits and stale checks.
-    const reading = command.kind.startsWith("list-") || command.kind === "get-task" || command.kind === "my-day" || command.kind === "calendar";
+    const reading = command.kind.startsWith("list-") || command.kind === "get-task" || command.kind === "my-day" || command.kind === "calendar" || command.kind === "list-routines";
     if (!reading) { await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`; }
     const findTask = async (id: string): Promise<SelectedTask> => {
       const task = await tx.task.findFirst({ where: { id, userId }, select: taskSelect() });
@@ -219,6 +219,29 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       flexible.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || left.task.title.localeCompare(right.task.title) || left.id.localeCompare(right.id));
       return { kind: "my-day", date, timezone, today: today.sort(byDueTime).map(toRecord), overdue: overdue.map(toRecord), overdueTotal, flexible: flexible.map(toRecord),
         upcoming: upcoming.slice(0, upcomingLimit).map(toRecord), upcomingTotal: upcoming.length, upcomingEvents };
+    }
+    if (command.kind === "list-routines") {
+      await generateAllRepeats(tx, userId, false);
+      const { date } = await userToday();
+      const tasks = await tx.task.findMany({ where: { userId, archivedAt: null, repeatFrequency: { not: null } }, select: taskSelect(), orderBy: [{ title: "asc" }, { id: "asc" }], take: routineLimit });
+      const since = new Date(Date.now() - 30 * 86400000);
+      const routines: Routine[] = [];
+      for (const task of tasks) {
+        const record = await present(tx, task);
+        const [past, last, doneLast30] = await Promise.all([
+          // The most recent repeats whose day or period has begun, newest first.
+          tx.taskOccurrence.findMany({ where: { taskId: task.id, userId, nominalKey: { not: "once" }, windowStart: { lte: asDate(date) }, OR: [{ status: { not: "pending" } }, { dueDate: { lt: asDate(date) } }] }, select: { dueDate: true, status: true }, orderBy: [{ dueDate: "desc" }, { nominalKey: "desc" }], take: routineHistoryLength }),
+          tx.taskOccurrence.findFirst({ where: { taskId: task.id, userId, status: "completed" }, select: { completedAt: true }, orderBy: { completedAt: "desc" } }),
+          tx.taskOccurrence.count({ where: { taskId: task.id, userId, status: "completed", completedAt: { gte: since } } }),
+        ]);
+        // What comes next: the next three repeat days from tomorrow on (or this period's end for any-day ones).
+        const tomorrow = Temporal.PlainDate.from(date).add({ days: 1 }).toString();
+        const horizon = Temporal.PlainDate.from(date).add({ years: 2 }).toString();
+        const next = slotsBetween(rulePlan(task), tomorrow, horizon, 3, true).map((slot) => slot.dueDate);
+        routines.push({ task: record, next, history: past.map((row) => ({ date: dateOnly(row.dueDate)!, status: row.status === "pending" ? "waiting" : row.status as "completed" | "skipped" })),
+          lastDone: last?.completedAt?.toISOString() ?? null, doneLast30 });
+      }
+      return { kind: "routines", date, routines };
     }
     if (command.kind === "calendar") {
       if (!validCalendarRange(command.from, command.to)) { throw new TaskProblem(400, "INVALID", "Choose a range of up to six weeks."); }
