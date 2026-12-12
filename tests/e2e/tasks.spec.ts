@@ -166,6 +166,14 @@ test("search/filter/sort/pagination and category changes remain owner scoped", a
     expect((await (await call(owner.context, { kind: "list-tasks", query: { ...defaultTaskQuery, search: "NEEDLE", category: category.id, priority: "high", schedule: "undated" } })).json()).total).toBe(1);
     expect((await (await call(owner.context, { kind: "list-tasks", query: { ...defaultTaskQuery, schedule: "dated" } })).json()).total).toBe(0);
     expect((await (await call(owner.context, { kind: "list-tasks", query: { ...defaultTaskQuery, sort: "priority" } })).json()).tasks[0].title).toBe("Task 30");
+    const sorted = async (sort: string) => (await (await call(owner.context, { kind: "list-tasks", query: { ...defaultTaskQuery, sort } })).json()).tasks.map((task: { title: string }) => task.title);
+    expect((await sorted("oldest"))[0]).toBe("Task 00");
+    expect((await sorted("newest"))[0]).toBe("Task 30");
+    // Categorised tasks first, then the rest by title.
+    expect((await sorted("category")).slice(0, 3)).toEqual(["Task 30", "Task 00", "Task 01"]);
+    expect((await call(owner.context, { kind: "update-task", id: first.tasks[5].id, version: first.tasks[5].version, draft: { title: "Task 05 again", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null } })).status()).toBe(200);
+    expect((await sorted("changed"))[0]).toBe("Task 05 again");
+    expect((await call(owner.context, { kind: "list-tasks", query: { ...defaultTaskQuery, sort: "updatedAt" } })).status()).toBe(400);
     const command = { kind: "update-category", id: category.id, version: 1, draft: { name: "Household", color: "taro", icon: "heart" } };
     expect((await call(owner.context, command)).status()).toBe(200); expect((await call(owner.context, command)).status()).toBe(409);
     expect((await (await call(owner.context, { kind: "list-tasks", query: { ...defaultTaskQuery, category: category.id } })).json()).tasks[0].category.name).toBe("Household");
@@ -274,5 +282,30 @@ test("task failures preserve drafts and stale saves require an explicit reload",
     await expect(page.getByLabel("What needs doing?", { exact: true })).toHaveValue("Keep this draft");
     await page.unroute("**/api/v1/tasks"); await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("button", { name: "Edit task Keep this draft", exact: true })).toBeVisible();
+  } finally { await owner.context.dispose(); }
+});
+
+test("the sort menu offers every order and keeps the choice", async ({ page }) => {
+  const owner = await verifiedAccount();
+  await owner.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
+  await createTask(owner.context, { title: "Banana bread", priority: "normal" });
+  await createTask(owner.context, { title: "Apple pie", priority: "high" });
+  await page.context().addCookies((await owner.context.storageState()).cookies);
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    const sort = page.getByRole("button", { name: "Sort: soonest first", exact: true });
+    await sort.click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitemradio")).toHaveText(["Soonest first", "Important first", "A to Z", "By category", "Newest first", "Oldest first", "Recently changed"]);
+    await expect(menu.getByRole("menuitemradio", { name: "Soonest first" })).toHaveAttribute("aria-checked", "true");
+    await page.screenshot({ path: test.info().outputPath("sort-menu.png") });
+    await menu.getByRole("menuitemradio", { name: "Oldest first" }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sort: oldest first", exact: true })).toBeFocused();
+    await expect(page.locator(".task-row .task-title")).toHaveText(["Banana bread", "Apple pie"]);
+    await page.getByRole("button", { name: "Sort: oldest first", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "A to Z" }).click();
+    await expect(page.locator(".task-row .task-title")).toHaveText(["Apple pie", "Banana bread"]);
   } finally { await owner.context.dispose(); }
 });

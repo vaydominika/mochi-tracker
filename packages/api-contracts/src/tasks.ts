@@ -68,7 +68,7 @@ export type TaskRecord = z.infer<typeof taskSchema>;
 export const taskQuerySchema = z.object({
   search: z.string().trim().max(100), archived: z.boolean(), category: z.union([z.literal("all"), z.literal("none"), z.uuid()]),
   priority: z.enum(["all", "low", "normal", "high"]), schedule: z.enum(["all", "dated", "undated"]), status: z.enum(["all", ...taskStatuses]),
-  sort: z.enum(["soonest", "newest", "priority", "title"]), page: z.number().int().min(0).max(1000),
+  sort: z.enum(["soonest", "newest", "oldest", "priority", "title", "category", "changed"]), page: z.number().int().min(0).max(1000),
 }).strict();
 export type TaskQuery = z.infer<typeof taskQuerySchema>;
 export const myDayLimit = 100;
