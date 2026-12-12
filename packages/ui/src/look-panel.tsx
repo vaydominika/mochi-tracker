@@ -18,13 +18,15 @@ function Swatch({ appearance }: { appearance: Appearance }) {
   return <span className={`look-swatch look-swatch-${appearance}`} aria-hidden="true"><span /><span /><span /></span>;
 }
 
-/** Mascot switch (PLT-06) and appearance (SYS-06). Each change saves at once and syncs to the account's other clients. */
+type Shown = Look & { showLevel: boolean };
+
+/** Mascot switch (PLT-06), level switch and appearance (SYS-06). Each change saves at once and syncs to the account's other clients. */
 export function LookPanel({ client }: { client: AccountClient }) {
   const { state, save, retry } = useSettings(client);
   // The look being shown. Controls stay enabled while saving so keyboard focus is never dropped;
   // saves run one after another and only the latest choice reports back.
-  const [shown, setShown] = useState<Look | null>(null);
-  const latest = useRef<Look | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const latest = useRef<Shown | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -34,11 +36,11 @@ export function LookPanel({ client }: { client: AccountClient }) {
   if (state.status === "error") { return <><p className="account-error" role="alert">We couldn’t load your appearance settings. Check your connection and try again.</p><Button onClick={retry}>Try again</Button></>; }
   const settings = state.settings;
   if (!settings) { return <p className="field-help">Finish setting up your space first, then come back to choose its look.</p>; }
-  const look: Look = shown ?? { showMascot: settings.showMascot, appearance: settings.appearance };
+  const look: Shown = shown ?? { showMascot: settings.showMascot, appearance: settings.appearance, showLevel: settings.showLevel };
 
-  function change(next: Partial<Look>, saved: string) {
+  function change(next: Partial<Shown>, saved: string) {
     if (!settings) { return; }
-    const target: Look = { ...look, ...next };
+    const target: Shown = { ...look, ...next };
     const dates = { timezone: settings.timezone, weekStart: settings.weekStart, dateFormat: settings.dateFormat };
     latest.current = target;
     setShown(target); setError(""); setMessage("");
@@ -67,6 +69,17 @@ export function LookPanel({ client }: { client: AccountClient }) {
       </div>
       <Switch.Root id={`${prefix}-mascot`} className="look-switch" checked={look.showMascot} aria-describedby={`${prefix}-mascot-help`}
         onCheckedChange={(checked) => { void change({ showMascot: checked }, checked ? "Mochi is back. Hello again!" : "Mochi is resting now. You can bring it back any time."); }}>
+        <Switch.Thumb className="look-switch-thumb" />
+      </Switch.Root>
+    </div>
+    <div className="look-mascot look-level">
+      <span className="look-level-badge" aria-hidden="true">★</span>
+      <div className="look-mascot-text">
+        <label htmlFor={`${prefix}-level`}>Show my level</label>
+        <p id={`${prefix}-level-help`} className="field-help">Each task you finish earns a few points, and a little more for important ones. Fill the bar to go up a level. Your points keep counting while it is hidden.</p>
+      </div>
+      <Switch.Root id={`${prefix}-level`} className="look-switch" checked={look.showLevel} aria-describedby={`${prefix}-level-help`}
+        onCheckedChange={(checked) => { void change({ showLevel: checked }, checked ? "Your level is back on My Day." : "Your level is hidden. Your points still count."); }}>
         <Switch.Thumb className="look-switch-thumb" />
       </Switch.Root>
     </div>

@@ -21,9 +21,11 @@ export const preferencesSchema = z.object({
   dateFormat: z.enum(["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"]),
   showMascot: lookSchema.shape.showMascot.optional(),
   appearance: appearanceSchema.optional(),
+  // Points and levels on My Day; omitted keeps the saved value.
+  showLevel: z.boolean().optional(),
 }).strict();
 export type Preferences = z.infer<typeof preferencesSchema>;
-export const accountSettingsSchema = preferencesSchema.extend({ ...lookSchema.shape, onboardingCompletedAt: z.iso.datetime() });
+export const accountSettingsSchema = preferencesSchema.extend({ ...lookSchema.shape, showLevel: z.boolean(), onboardingCompletedAt: z.iso.datetime() });
 export const settingsResponseSchema = z.object({ settings: accountSettingsSchema.nullable() }).strict();
 export type AccountSettings = z.infer<typeof accountSettingsSchema>;
 

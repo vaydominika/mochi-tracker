@@ -3,7 +3,7 @@ import { preferencesSchema, settingsResponseSchema } from "@mochi/api-contracts"
 import { currentAccount, validMutationOrigin } from "../../../../lib/account";
 
 const headers = { "Cache-Control": "no-store" };
-const selection = { timezone: true, weekStart: true, dateFormat: true, showMascot: true, appearance: true, onboardingCompletedAt: true } as const;
+const selection = { timezone: true, weekStart: true, dateFormat: true, showMascot: true, appearance: true, showLevel: true, onboardingCompletedAt: true } as const;
 
 export async function GET(request: Request): Promise<Response> {
   try {
@@ -42,8 +42,8 @@ export async function PUT(request: Request): Promise<Response> {
     const parsed = preferencesSchema.safeParse(input);
     if (!parsed.success) { return Response.json({ message: "Choose a valid timezone, week start, date format and look." }, { status: 400, headers }); }
     // The look fields are optional: an omitted one keeps its saved value (or the default on first save).
-    const { showMascot, appearance, ...dates } = parsed.data;
-    const data = { ...dates, ...(showMascot === undefined ? {} : { showMascot }), ...(appearance === undefined ? {} : { appearance }) };
+    const { showMascot, appearance, showLevel, ...dates } = parsed.data;
+    const data = { ...dates, ...(showMascot === undefined ? {} : { showMascot }), ...(appearance === undefined ? {} : { appearance }), ...(showLevel === undefined ? {} : { showLevel }) };
     // Upsert only the authenticated owner. Repeated saves keep the original setup date.
     const settings = await getDatabase().userSettings.upsert({
       where: { userId: account.id }, create: { userId: account.id, ...data }, update: data, select: selection,

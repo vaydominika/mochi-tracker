@@ -3,6 +3,7 @@ import type { AccountSettings, Preferences } from "./preferences";
 export * from "./preferences";
 export * from "./tasks";
 export * from "./calendar";
+export * from "./progress";
 import type { TaskCommand, TaskResult } from "./tasks";
 
 export const healthResponseSchema = z.object({

@@ -85,6 +85,8 @@ model TaskOccurrence {
   dueAt       DateTime?
   status      String @default("pending")
   completedAt DateTime?
+  // Points this completion earned, so undoing it takes back exactly as many.
+  points      Int @default(0)
   @@unique([taskId, nominalKey])
   @@index([userId, dueDate])
   @@index([userId, status])
@@ -170,6 +172,9 @@ model UserSettings {
   dateFormat            String   @default("DD/MM/YYYY")
   showMascot            Boolean  @default(true)
   appearance            String   @default("system")
+  // Points from finished tasks, and whether My Day shows the level.
+  points                Int      @default(0)
+  showLevel             Boolean  @default(true)
   onboardingCompletedAt DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }

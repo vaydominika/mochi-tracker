@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Dialog, DropdownMenu, Tabs } from "radix-ui";
-import { categoryColors, defaultTaskQuery, formatPreferenceDate, formatPreferenceTime, TaskActionError, type AccountClient, type AccountUser, type Preferences, type TaskRecord, type TaskCategory, type TaskCommand, type TaskQuery, type TaskResult } from "@mochi/api-contracts";
+import { categoryColors, defaultTaskQuery, formatPreferenceDate, formatPreferenceTime, levelProgress, pointsForPriority, TaskActionError, type AccountClient, type AccountUser, type Preferences, type TaskRecord, type TaskCategory, type TaskCommand, type TaskQuery, type TaskResult } from "@mochi/api-contracts";
 import { FoundationScreen } from "./foundation-screen";
 import { Button } from "./components/button";
 import { TaskEditor } from "./task-editor";
@@ -103,7 +103,12 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
   async function complete(task: TaskRecord, completed: boolean) {
     const result = await perform({ kind: "complete-task", id: task.id, occurrenceId: task.occurrence.id, completed });
     if (result?.kind !== "task") { return; }
-    setMessage(completed ? `Nicely done! “${task.title}” is ticked off.` : `“${task.title}” is back on your list.`);
+    // A level up gets a little extra cheer, unless the level is hidden.
+    const progress = result.progress;
+    const level = progress ? levelProgress(progress.points).level : 1;
+    const levelUp = completed && progress?.showLevel && result.task.occurrence.status === "completed" && task.occurrence.status !== "completed"
+      && level > levelProgress(progress.points - pointsForPriority(task.priority)).level;
+    setMessage(completed ? `Nicely done! “${task.title}” is ticked off.${levelUp ? ` You reached level ${level}!` : ""}` : `“${task.title}” is back on your list.`);
     setUndo(completed ? { kind: "complete", task: result.task } : null); setCheer(completed);
     // Show the server-confirmed row in place so keyboard focus stays on its checkbox
     // (the checkbox uses aria-disabled while busy for the same reason).

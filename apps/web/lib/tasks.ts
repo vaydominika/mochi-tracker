@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase, type Prisma } from "@mochi/db";
 import { Temporal } from "@js-temporal/polyfill";
-import { calendarEventLimit, eventChangeLimit, eventSkipLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskQuery, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
+import { pointsForPriority, type Progress, calendarEventLimit, eventChangeLimit, eventSkipLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskQuery, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
 import { compareSoonest } from "./task-order";
 import { plannedSlots, slotDueAt, slotsBetween, type RepeatPlan } from "./recurrence";
@@ -143,6 +143,10 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       // Settings keep 0 for Sunday; repeat rules use ISO weekdays (7 is Sunday).
       return { timezone, weekStart: settings?.weekStart === 0 ? 7 : 1, date: localToday(timezone) };
     };
+    const userProgress = async (): Promise<Progress | undefined> => {
+      const settings = await tx.userSettings.findUnique({ where: { userId }, select: { points: true, showLevel: true } });
+      return settings ?? undefined;
+    };
     if (command.kind === "list-categories") {
       return { kind: "categories", categories: await tx.category.findMany({ where: { userId }, select: categorySelect, orderBy: [{ name: "asc" }, { id: "asc" }], take: 200 }) };
     }
@@ -234,7 +238,8 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       overdue.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || byDueTime(left, right));
       flexible.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || left.task.title.localeCompare(right.task.title) || left.id.localeCompare(right.id));
       return { kind: "my-day", date, timezone, today: today.sort(byDueTime).map(toRecord), overdue: overdue.map(toRecord), overdueTotal, flexible: flexible.map(toRecord),
-        upcoming: upcoming.slice(0, upcomingLimit).map(toRecord), upcomingTotal: upcoming.length, upcomingEvents };
+        upcoming: upcoming.slice(0, upcomingLimit).map(toRecord), upcomingTotal: upcoming.length, upcomingEvents,
+        progress: (await userProgress()) ?? { points: 0, showLevel: true } };
     }
     if (command.kind === "list-routines") {
       await generateAllRepeats(tx, userId, false);
@@ -436,9 +441,24 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
         return { kind: "task", task: publicTask(current, skipped) };
       }
       const status = command.completed ? "completed" : "pending";
-      if (occurrence.status === status) { return { kind: "task", task: publicTask(current, occurrence) }; }
-      const updated = await tx.taskOccurrence.update({ where: { id: occurrence.id, userId }, data: { status, completedAt: command.completed ? new Date() : null }, select: occurrenceFields });
-      return { kind: "task", task: publicTask(current, updated) };
+      if (occurrence.status === status) { return { kind: "task", task: publicTask(current, occurrence), progress: await userProgress() }; }
+      // Points: finishing earns a few (more for important tasks) and undoing
+      // takes back exactly what that completion earned. Mutations hold the
+      // owner lock above, so the total and the occurrence change together.
+      let points = 0;
+      if (command.completed) {
+        const earned = pointsForPriority(current.priority as TaskRecord["priority"]);
+        const awarded = await tx.userSettings.updateMany({ where: { userId }, data: { points: { increment: earned } } });
+        points = awarded.count > 0 ? earned : 0;
+      } else {
+        const { points: earned } = await tx.taskOccurrence.findUniqueOrThrow({ where: { id: occurrence.id, userId }, select: { points: true } });
+        if (earned > 0) {
+          const taken = await tx.userSettings.updateMany({ where: { userId, points: { gte: earned } }, data: { points: { decrement: earned } } });
+          if (taken.count === 0) { await tx.userSettings.updateMany({ where: { userId }, data: { points: 0 } }); }
+        }
+      }
+      const updated = await tx.taskOccurrence.update({ where: { id: occurrence.id, userId }, data: { status, completedAt: command.completed ? new Date() : null, points }, select: occurrenceFields });
+      return { kind: "task", task: publicTask(current, updated), progress: await userProgress() };
     }
     if (command.kind === "reschedule-task") {
       if (current.version !== command.version) { stale(); }
