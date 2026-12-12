@@ -45,6 +45,10 @@ function untilLabel(dueDate: string, today: string, preferences: Preferences) {
   if (days < 7) { return `until ${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" }).format(noon)}`; }
   return `until ${formatPreferenceDate(noon, { ...preferences, timezone: "UTC" })}`;
 }
+// "Sat" for a day this week, as the Coming up card shows it.
+function weekdayLabel(dueDate: string) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" }).format(new Date(`${dueDate}T12:00:00Z`));
+}
 function RepeatMark({ task }: { task: TaskRecord }) {
   if (!task.repeat) { return null; }
   return <span className="repeat-mark" title={repeatLabel(task.repeat)}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg><span className="sr-only">Repeats: {repeatLabel(task.repeat)}</span></span>;
@@ -161,6 +165,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
   const left = today.length - done;
   const waiting = overdue.filter((task) => task.occurrence.status === "pending").length;
   const flexible = day?.flexible ?? [];
+  const upcoming = day?.upcoming ?? [];
   const thisWeek = flexible.filter((task) => task.repeat?.frequency === "weekly");
   const thisMonth = flexible.filter((task) => task.repeat?.frequency !== "weekly");
   const hour = localHour(now, preferences.timezone);
@@ -260,6 +265,19 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
               </li>;
             })}</ul>
           </section>)}
+          {upcoming.length === 0 ? <p className="day-card phone-only phone-empty-upcoming">Nothing coming up in the next few days.</p> : <section className="day-card day-upcoming" aria-labelledby={`${prefix}-upcoming`}>
+            <h2 id={`${prefix}-upcoming`}>Coming up</h2>
+            <ul>{upcoming.map((task) => {
+              const time = task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : null;
+              const tomorrow = daysBetween(day.date, task.occurrence.dueDate!) === 1;
+              return <li key={task.occurrence.id}>
+                <strong><time dateTime={task.occurrence.dueDate!}>{tomorrow ? "Tmrw" : weekdayLabel(task.occurrence.dueDate!)}</time>{tomorrow && <span className="sr-only"> (tomorrow)</span>}</strong>
+                <span>{task.title}{time ? `, ${time}` : ""}</span>
+                <RepeatMark task={task} />
+              </li>;
+            })}</ul>
+            {day.upcomingTotal > upcoming.length && <p className="field-help">And {day.upcomingTotal - upcoming.length} more. <button className="inline-action" onClick={onTasks}>See them all</button></p>}
+          </section>}
         </aside>
       </div>}
     </main>

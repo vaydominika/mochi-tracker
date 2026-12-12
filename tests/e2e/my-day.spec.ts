@@ -124,6 +124,47 @@ test("My Day shows an empty day, quick-adds, cheers on completion and brings wai
   } finally { await owner.context.dispose(); }
 });
 
+test("Coming up peeks at the next six days, one row per task, without daily repeats or other people's tasks", async ({ page }) => {
+  const owner = await verifiedAccount(); const other = await verifiedAccount();
+  const zone = "Pacific/Kiritimati";
+  await owner.context.put("/api/v1/settings", { data: { timezone: zone, weekStart: 1, dateFormat: "DD/MM/YYYY" } });
+  await page.context().addCookies((await owner.context.storageState()).cookies);
+  try {
+    const day = (offset: number) => dayInZone(zone, offset);
+    const dentist = await createTask(owner.context, { title: "Dentist", dueDate: day(2), dueTime: "10:15", timezone: zone });
+    const tyres = await createTask(owner.context, { title: "Winter tyres", dueDate: day(1), timezone: zone });
+    const bins = await createTask(owner.context, { title: "Put the bins out", dueDate: day(3), timezone: zone, repeat: { frequency: "weekly", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep" } });
+    await createTask(owner.context, { title: "Feed the fish", dueDate: day(0), timezone: zone, repeat: { frequency: "daily", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep" } });
+    await createTask(owner.context, { title: "Today's errand", dueDate: day(0), timezone: zone });
+    await createTask(owner.context, { title: "Too far away", dueDate: day(7), timezone: zone });
+    const done = await createTask(owner.context, { title: "Done early", dueDate: day(2), timezone: zone });
+    await call(owner.context, { kind: "complete-task", id: done.id, completed: true });
+    const archived = await createTask(owner.context, { title: "Archived soon", dueDate: day(2), timezone: zone });
+    await call(owner.context, { kind: "archive-task", id: archived.id, version: archived.version, archived: true });
+    await createTask(other.context, { title: "Someone else's", dueDate: dayInZone("UTC", 2), timezone: "UTC" });
+
+    const result = await myDay(owner.context);
+    expect(result.upcoming.map((task) => task.id)).toEqual([tyres.id, dentist.id, bins.id]);
+    expect(result.upcomingTotal).toBe(3);
+    for (let index = 0; index < 4; index++) { await createTask(owner.context, { title: `Extra ${index}`, dueDate: day(6), timezone: zone }); }
+    const more = await myDay(owner.context);
+    expect(more.upcoming).toHaveLength(5); expect(more.upcomingTotal).toBe(7);
+    expect((await myDay(other.context)).upcoming.map((task) => task.title)).toEqual(["Someone else's"]);
+
+    await page.goto("/");
+    await showDayPart(page, "This week");
+    const card = page.getByRole("region", { name: "Coming up", exact: true });
+    await expect(card.getByRole("listitem")).toHaveCount(5);
+    await expect(card.getByRole("listitem").first()).toContainText("Winter tyres");
+    await expect(card.getByRole("listitem").first()).toContainText("Tmrw");
+    await expect(card.getByRole("listitem").nth(1)).toContainText("Dentist, 10:15");
+    await expect(card).toContainText("And 2 more.");
+    await page.screenshot({ path: test.info().outputPath("coming-up.png"), fullPage: true });
+    await card.getByRole("button", { name: "See them all", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  } finally { await owner.context.dispose(); await other.context.dispose(); }
+});
+
 test("My Day load failure is visible and recovers", async ({ page }) => {
   const owner = await verifiedAccount();
   await owner.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });

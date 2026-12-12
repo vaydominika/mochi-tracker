@@ -61,6 +61,9 @@ export const taskQuerySchema = z.object({
 }).strict();
 export type TaskQuery = z.infer<typeof taskQuerySchema>;
 export const myDayLimit = 100;
+// "Coming up" on My Day: how far ahead it looks and how many rows it shows.
+export const upcomingDays = 6;
+export const upcomingLimit = 5;
 const identity = { id: z.uuid(), version: z.number().int().positive() };
 export const taskCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("list-tasks"), query: taskQuerySchema }).strict(),
@@ -91,7 +94,9 @@ export const taskResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("category"), category: categorySchema }).strict(),
   z.object({ kind: z.literal("deleted") }).strict(),
   // flexible holds weekly/monthly repeats that can be done any day of the current period.
-  z.object({ kind: z.literal("my-day"), date: z.iso.date(), timezone: z.string(), today: z.array(taskSchema).max(myDayLimit), overdue: z.array(taskSchema).max(myDayLimit), overdueTotal: z.number().int().nonnegative(), flexible: z.array(taskSchema).max(myDayLimit) }).strict(),
+  // upcoming holds a peek at the next six days: one row per task, daily repeats left out.
+  z.object({ kind: z.literal("my-day"), date: z.iso.date(), timezone: z.string(), today: z.array(taskSchema).max(myDayLimit), overdue: z.array(taskSchema).max(myDayLimit), overdueTotal: z.number().int().nonnegative(), flexible: z.array(taskSchema).max(myDayLimit),
+    upcoming: z.array(taskSchema).max(upcomingLimit), upcomingTotal: z.number().int().nonnegative() }).strict(),
 ]);
 export type TaskResult = z.infer<typeof taskResultSchema>;
 export type MyDay = Extract<TaskResult, { kind: "my-day" }>;
