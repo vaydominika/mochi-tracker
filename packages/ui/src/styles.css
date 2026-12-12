@@ -692,3 +692,10 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .calendar-week-day h3 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 500; }
 .calendar-week-name { color: var(--muted-foreground); }
 @media (max-width: 760px) { .calendar-week-days { grid-template-columns: minmax(0, 1fr); } }
+/* A repeating event carries the repeat mark beside its time. */
+.calendar-repeats { display: inline-flex; vertical-align: -2px; margin-left: 6px; }
+.calendar-repeats svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.event-repeat .repeat-fields { display: grid; gap: 14px; margin-top: 12px; }
+.event-repeat-summary { margin: 0; font-weight: 700; color: var(--taro-foreground); }
+.event-scope { justify-self: start; }
+.event-scope-help { margin: -6px 0 0; }

@@ -107,12 +107,46 @@ model CalendarEvent {
   timezone    String
   startAt     DateTime?
   endAt       DateTime?
+  // Repeat rule (CAL-02 repeating events); repeatFrequency is null for a
+  // one-off event. startDate..lastDate and the times describe the first repeat.
+  repeatFrequency    String?
+  repeatInterval     Int @default(1)
+  repeatWeekdays     Int[] @default([])
+  repeatUntil        DateTime? @db.Date
+  repeatTimes        String[] @default([])
+  repeatWeekStart    Int @default(1)
+  repeatOn           String @default("date")
+  skippedOccurrences String[] @default([])
+  changes     CalendarEventChange[]
   version     Int @default(1)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   @@unique([id, userId])
   @@index([userId, startDate])
   @@index([userId, lastDate])
+}
+
+// One repeat of a repeating event changed on its own ("Just this one"),
+// named by its occurrence key; its days and times replace that repeat's.
+model CalendarEventChange {
+  id          String @id @default(uuid())
+  eventId     String
+  userId      String
+  event       CalendarEvent @relation(fields: [eventId, userId], references: [id, userId], onDelete: Cascade)
+  occurrence  String
+  title       String
+  notes       String @default("")
+  allDay      Boolean
+  startDate   DateTime @db.Date
+  lastDate    DateTime @db.Date
+  startTime   String?
+  endTime     String?
+  startAt     DateTime?
+  endAt       DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@unique([eventId, occurrence])
+  @@index([userId])
 }
 
 // Content-free command receipts prevent duplicate creation after retries,

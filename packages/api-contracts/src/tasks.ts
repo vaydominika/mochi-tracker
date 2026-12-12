@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { canonicalTimezone } from "./preferences";
-import { calendarDateSchema, eventDraftSchema, eventSchema, plannedRepeatSchema, calendarEventLimit } from "./calendar";
+import { calendarDateSchema, eventDraftSchema, eventOccurrenceSchema, eventSchema, plannedRepeatSchema, calendarEventLimit } from "./calendar";
 
 export const categoryColors = ["matcha", "sakura", "taro", "sesame"] as const;
 export const categoryIcons = ["home", "paw", "heart", "book", "work", "leaf"] as const;
@@ -111,6 +111,10 @@ export const taskCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("create-event"), commandId: z.uuid(), draft: eventDraftSchema }).strict(),
   z.object({ kind: z.literal("update-event"), ...identity, draft: eventDraftSchema }).strict(),
   z.object({ kind: z.literal("delete-event"), ...identity }).strict(),
+  // Removes one repeat of a repeating event, leaving the rest.
+  z.object({ kind: z.literal("skip-event"), ...identity, occurrence: eventOccurrenceSchema }).strict(),
+  // Changes one repeat of a repeating event on its own; the draft has no repeat.
+  z.object({ kind: z.literal("update-event-occurrence"), ...identity, occurrence: eventOccurrenceSchema, draft: eventDraftSchema }).strict(),
   // Every active repeating task, with its next dates and recent history.
   z.object({ kind: z.literal("list-routines") }).strict(),
 ]);

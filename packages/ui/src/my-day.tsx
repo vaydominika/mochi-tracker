@@ -179,7 +179,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
       const isToday = date === day.date;
       const tomorrow = daysBetween(day.date, date) === 1;
       const time = event.allDay ? null : event.startDate === date ? event.startTime : null;
-      return { key: event.id, date, order: event.startAt ?? "", label: isToday ? (time ?? "Today") : tomorrow ? "Tmrw" : weekdayLabel(date), spoken: tomorrow ? "tomorrow" : isToday && time ? "today" : "", text: `${event.title}${!isToday && time ? `, ${time}` : ""}`, task: null };
+      return { key: `${event.id}-${event.occurrence ?? ""}`, date, order: event.startAt ?? "", label: isToday ? (time ?? "Today") : tomorrow ? "Tmrw" : weekdayLabel(date), spoken: tomorrow ? "tomorrow" : isToday && time ? "today" : "", text: `${event.title}${!isToday && time ? `, ${time}` : ""}`, task: null };
     }),
   ].sort((left, right) => left.date.localeCompare(right.date) || (left.order < right.order ? -1 : left.order > right.order ? 1 : 0)).slice(0, 5) : [];
   const thisWeek = flexible.filter((task) => task.repeat?.frequency === "weekly");

@@ -45,6 +45,7 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - A whole month of soft little day tiles, starting on your chosen first day of the week, with **Today** and arrows to wander.
 - Or switch to **Week** to see seven days side by side, each with everything on it, and step a week at a time.
 - Add your own **events**: timed (even past midnight) or all day, one day or several, with notes.
+- Events can **repeat**: daily, weekly on chosen days, monthly or yearly (on a date or on, say, the first Monday or last Friday), every few days, weeks, months or years, until a date or forever, and even several times a day. Change or remove just one repeat, or all of them.
 - Your **tasks sit on their days** too, and you can tick them off right there. Repeats that are not made yet show up as planned.
 - Events still to come today and this week appear in My Day's **Coming up** card.
 
