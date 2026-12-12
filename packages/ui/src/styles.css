@@ -677,3 +677,13 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .repeat-time-remove { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; font-size: 18px; color: var(--taro-foreground); }
 .repeat-time-remove:hover { background: var(--taro-surface); }
 .repeat-time input:focus-visible, .repeat-time-remove:focus-visible { outline: 3px solid var(--ring); outline-offset: 1px; }
+
+/* Calendar week: seven day cards, each listing everything on that day. */
+.calendar-modes { flex: none; }
+.calendar-modes button { min-height: 40px; padding: 0 14px; }
+.calendar-week-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 0; margin: 0; list-style: none; }
+.calendar-week-day { display: grid; align-content: start; gap: 10px; padding: 16px 18px; border: 2px solid transparent; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-soft); }
+.calendar-week-day.is-today { border-color: var(--primary); }
+.calendar-week-day h3 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 500; }
+.calendar-week-name { color: var(--muted-foreground); }
+@media (max-width: 760px) { .calendar-week-days { grid-template-columns: minmax(0, 1fr); } }

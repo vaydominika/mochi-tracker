@@ -190,3 +190,39 @@ test("calendar load failure is visible and recovers", async ({ page }) => {
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   } finally { await owner.context.dispose(); }
 });
+
+test("the week view lists seven days in full and steps a week at a time", async ({ page }) => {
+  const owner = await verifiedAccount();
+  await owner.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
+  await call(owner.context, { kind: "create-task", commandId: randomUUID(), draft: { ...taskDraft, title: "Water the basil", dueDate: day(0), timezone: "UTC" } });
+  await createEvent(owner.context, { title: "Next week’s picnic", startDate: day(7), endDate: day(7), allDay: true, startTime: null, endTime: null });
+  await page.context().addCookies((await owner.context.storageState()).cookies);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => { errors.push(error.message); });
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Calendar", exact: true }).click();
+    await page.getByRole("button", { name: "Week", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Week", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const days = page.locator(".calendar-week-day");
+    await expect(days).toHaveCount(7);
+    await expect(page.locator(".calendar-week-day.is-today")).toContainText("Water the basil");
+    await expect(page.getByRole("main")).not.toContainText("Next week’s picnic");
+    await page.screenshot({ path: test.info().outputPath("calendar-week.png"), fullPage: true });
+
+    await page.getByRole("button", { name: "Next week", exact: true }).click();
+    await expect(page.getByRole("main")).toContainText("Next week’s picnic");
+    await expect(page.locator(".calendar-week-day.is-today")).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit event Next week’s picnic", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Edit event" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Previous week", exact: true }).click();
+    await expect(page.locator(".calendar-week-day.is-today")).toContainText("Water the basil");
+    await page.getByRole("button", { name: "Month", exact: true }).click();
+    await expect(page.getByRole("complementary")).toContainText("Water the basil");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+  } finally { await owner.context.dispose(); }
+});
