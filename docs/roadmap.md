@@ -39,7 +39,7 @@ CORE-01 evidence: [foundation verification](core-01-verification.md). CORE-02 ev
 
 | Story | Requirements | Acceptance |
 |---|---|---|
-| CAL-CORE | CAL-01/02/07/09 | Day/week/month, own events, all-day and timezone behavior, task overlay with filtering. First slice (month view, own events, tasks and planned repeats, Coming up events) built 2026-12-11 and awaiting review, plus a week view; the day view, filtering and calendar settings remain |
+| CAL-CORE | CAL-01/02/07/09 | Day/week/month, own events, all-day and timezone behavior, task overlay with filtering. First slice (month view, own events, tasks and planned repeats, Coming up events) built 2026-12-11 and awaiting review, plus a week view and repeating events; the day view, filtering and calendar settings remain |
 | INT-READ | CAL-03/04/07, SYS-10 | Once actual providers are identified, connect selected external calendars read-only; import/reconcile event changes, show errors/revocation/disconnect; no outbound event writes or task exports |
 | PUSH-01 | NTF-01/03–05/11, PLT-02/03 | Install PWA; per-device subscribe/test/disable; durable reminders, snooze, cancel on complete; AC-09/10/18 |
 | SCHED-01 | REC, TSK | Remaining core rule tests, revision and reminder reconciliation after downtime |

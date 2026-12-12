@@ -6,6 +6,7 @@ import { FoundationScreen } from "./foundation-screen";
 import { Button } from "./components/button";
 import { Mochi } from "./mascot";
 import { EventEditor } from "./event-editor";
+import { eventRepeatLabel } from "./repeat";
 
 // Dates here are local calendar days (YYYY-MM-DD); they are handled at noon UTC
 // so formatting never slips into a neighbouring day.
@@ -67,8 +68,8 @@ onComplete: (task: TaskRecord, completed: boolean) => void;
     return <div className="calendar-empty"><p>Nothing on this day. Lovely and open.</p><button type="button" className="inline-action" onClick={(event) => { onOpen({ kind: "edit", event: null, commandId: crypto.randomUUID(), date }, event); }} aria-label={`Add an event on ${dayTitle(date)}`}>Add an event</button></div>;
   }
   return <>
-    {dateEvents.length > 0 && <section aria-label="Events"><ul className="calendar-list">{dateEvents.map((event) => <li key={event.id} className="calendar-event">
-      <span className="calendar-when">{eventTime(event, date)}</span>
+    {dateEvents.length > 0 && <section aria-label="Events"><ul className="calendar-list">{dateEvents.map((event) => <li key={`${event.id}-${event.occurrence ?? ""}`} className="calendar-event">
+      <span className="calendar-when">{eventTime(event, date)}{event.repeat && <span className="calendar-repeats" title={eventRepeatLabel(event)}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg><span className="sr-only">, {eventRepeatLabel(event).toLowerCase()}</span></span>}</span>
       <button type="button" className="calendar-event-title" aria-label={`Edit event ${event.title}`} onClick={(click) => { onOpen({ kind: "edit", event, commandId: crypto.randomUUID(), date }, click); }}>{event.title}</button>
       {event.notes && <span className="calendar-notes">{event.notes}</span>}
     </li>)}</ul></section>}
@@ -202,7 +203,7 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
           <div className="calendar-weekdays" aria-hidden="true">{weekdays.map((date) => <span key={date}><span className="wide-only">{weekdayShort(date)}</span><span className="narrow-only">{weekdayNarrow(date)}</span></span>)}</div>
           <div className="calendar-grid">{days.map((date) => {
             const dateEvents = dayEvents(date); const dateTasks = dayTasks(date); const datePlanned = dayPlanned(date);
-            const labels = [...dateEvents.map((event) => ({ key: event.id, kind: "event", title: event.title })), ...dateTasks.map((task) => ({ key: task.occurrence.id, kind: task.occurrence.status === "pending" ? "task" : "task is-done", title: task.title })), ...datePlanned.map((repeat) => ({ key: `${repeat.taskId}-${repeat.date}`, kind: "task is-planned", title: repeat.title }))];
+            const labels = [...dateEvents.map((event) => ({ key: `${event.id}-${event.occurrence ?? ""}`, kind: "event", title: event.title })), ...dateTasks.map((task) => ({ key: task.occurrence.id, kind: task.occurrence.status === "pending" ? "task" : "task is-done", title: task.title })), ...datePlanned.map((repeat) => ({ key: `${repeat.taskId}-${repeat.date}`, kind: "task is-planned", title: repeat.title }))];
             const count = labels.length;
             const parts = [dayTitle(date), dateEvents.length ? `${dateEvents.length} event${dateEvents.length === 1 ? "" : "s"}` : "", dateTasks.length + datePlanned.length ? `${dateTasks.length + datePlanned.length} task${dateTasks.length + datePlanned.length === 1 ? "" : "s"}` : ""].filter(Boolean);
             return <button type="button" key={date} className={`calendar-day${monthOf(date) !== month ? " is-other-month" : ""}${date === today ? " is-today" : ""}`} aria-pressed={date === selected} aria-label={parts.join(", ")} aria-current={date === today ? "date" : undefined} onClick={() => { choose(date); }}>
@@ -222,8 +223,8 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
 
     <Dialog.Root open={dialog !== null} onOpenChange={(isOpen) => { if (!isOpen && !busy) { setDialog(null); setError(""); } }}>
       <Dialog.Portal><Dialog.Overlay className="task-modal-overlay" /><Dialog.Content className={`task-modal${dialog?.kind === "edit" ? " task-modal-editor" : ""}`} aria-describedby={dialog?.kind === "delete" ? `${prefix}-delete-help` : undefined} onEscapeKeyDown={(event) => { if (busy) { event.preventDefault(); } }} onOpenAutoFocus={(event) => { if (dialog?.kind === "delete") { event.preventDefault(); cancelDelete.current?.focus(); } }} onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocus.current && document.contains(returnFocus.current) ? returnFocus.current : addButton.current)?.focus(); }}>
-        <div className="task-modal-heading"><div className="task-modal-title"><Mochi mood={dialog?.kind === "delete" ? "waiting" : "hello"} size={44} /><Dialog.Title>{dialog?.kind === "edit" ? (dialog.event ? "Edit event" : "Add an event") : "Delete this event?"}</Dialog.Title></div><Dialog.Close className="task-modal-close" disabled={busy} aria-label="Close dialog">×</Dialog.Close></div>
-        {dialog?.kind === "delete" && <Dialog.Description id={`${prefix}-delete-help`} className="field-help">This removes the event from your calendar. This cannot be undone.</Dialog.Description>}
+        <div className="task-modal-heading"><div className="task-modal-title"><Mochi mood={dialog?.kind === "delete" ? "waiting" : "hello"} size={44} /><Dialog.Title>{dialog?.kind === "edit" ? (dialog.event ? (dialog.event.repeat ? "Edit repeating event" : "Edit event") : "Add an event") : dialog?.event.repeat ? "Delete this repeating event?" : "Delete this event?"}</Dialog.Title></div><Dialog.Close className="task-modal-close" disabled={busy} aria-label="Close dialog">×</Dialog.Close></div>
+        {dialog?.kind === "delete" && <Dialog.Description id={`${prefix}-delete-help`} className="field-help">{dialog.event.repeat ? `Remove just the one on ${dayTitle(dialog.event.startDate)}, or every repeat. This cannot be undone.` : "This removes the event from your calendar. This cannot be undone."}</Dialog.Description>}
         {error && <p className="account-error" role="alert">{error}</p>}
         {dialog?.kind === "edit" && <>
           {errorCode === "STALE" && dialog.event && <Button variant="outline" disabled={busy} onClick={() => { setDialog(null); setError(""); refresh(); }}>Discard changes and reload</Button>}
@@ -232,10 +233,10 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
             onDelete={dialog.event ? () => { setError(""); setDialog({ kind: "delete", event: dialog.event! }); } : undefined}
             onSave={async (draft: EventDraft) => {
               const result = await perform(dialog.event ? { kind: "update-event", id: dialog.event.id, version: dialog.event.version, draft } : { kind: "create-event", commandId: dialog.commandId, draft });
-              if (result?.kind === "event") { setMessage(dialog.event ? "Event saved." : `“${result.event.title}” is on your calendar.`); setDialog(null); choose(result.event.startDate); refresh(); }
+              if (result?.kind === "event") { setMessage(dialog.event ? "Event saved." : `“${result.event.title}” is on your calendar.`); setDialog(null); if (!result.event.repeat || !dialog.event) { choose(result.event.startDate); } refresh(); }
             }} />
         </>}
-        {dialog?.kind === "delete" && <><p className="delete-task-name">{dialog.event.title}</p><div className="task-confirm-actions"><Button variant="outline" ref={cancelDelete} disabled={busy} onClick={() => { setDialog(null); setError(""); }}>Keep event</Button><Button className="destructive-button" disabled={busy} onClick={() => { void perform({ kind: "delete-event", id: dialog.event.id, version: dialog.event.version }).then((result) => { if (result?.kind === "deleted") { returnFocus.current = addButton.current; setDialog(null); setMessage("Event deleted."); refresh(); } }); }}>{busy ? "Deleting…" : "Delete event"}</Button></div></>}
+        {dialog?.kind === "delete" && <><p className="delete-task-name">{dialog.event.title}</p><div className="task-confirm-actions"><Button variant="outline" ref={cancelDelete} disabled={busy} onClick={() => { setDialog(null); setError(""); }}>Keep event</Button>{dialog.event.repeat && dialog.event.occurrence && <Button variant="outline" disabled={busy} onClick={() => { void perform({ kind: "skip-event", id: dialog.event.id, version: dialog.event.version, occurrence: dialog.event.occurrence! }).then((result) => { if (result?.kind === "event") { returnFocus.current = addButton.current; setDialog(null); setMessage("That one is gone; the rest still repeat."); refresh(); } }); }}>Just this one</Button>}<Button className="destructive-button" disabled={busy} onClick={() => { void perform({ kind: "delete-event", id: dialog.event.id, version: dialog.event.version }).then((result) => { if (result?.kind === "deleted") { returnFocus.current = addButton.current; setDialog(null); setMessage("Event deleted."); refresh(); } }); }}>{busy ? "Deleting…" : dialog.event.repeat ? "Every repeat" : "Delete event"}</Button></div></>}
       </Dialog.Content></Dialog.Portal>
     </Dialog.Root>
   </FoundationScreen>;

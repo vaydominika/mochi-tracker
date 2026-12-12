@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { eventDraftSchema, taskCommandSchema, validCalendarRange, type EventDraft } from "@mochi/api-contracts";
 import { slotsBetween } from "../apps/web/lib/recurrence";
+import { eventColumns, eventInstances, isOccurrence } from "../apps/web/lib/calendar";
 import { parseAccountCommand } from "../apps/desktop/electron/security.cts";
 
-const draft: EventDraft = { title: "Coffee with Anna", notes: "", allDay: false, startDate: "2026-12-11", endDate: "2026-12-11", startTime: "16:00", endTime: "17:00", timezone: "Europe/Budapest" };
+const draft: EventDraft = { title: "Coffee with Anna", notes: "", allDay: false, startDate: "2026-12-11", endDate: "2026-12-11", startTime: "16:00", endTime: "17:00", timezone: "Europe/Budapest", repeat: null };
 test("event drafts need sensible dates and times and reject owner injection", () => {
   assert.equal(eventDraftSchema.safeParse(draft).success, true);
   assert.equal(eventDraftSchema.safeParse({ ...draft, allDay: true, startTime: null, endTime: null, endDate: "2026-12-13" }).success, true);
@@ -39,4 +40,47 @@ test("planned repeats list only fixed days inside the range", () => {
 test("routine previews can include any-day periods, counted on their last day", () => {
   const flexible = { frequency: "weekly" as const, interval: 1, weekdays: [], flexible: true, start: "2026-12-01", until: null, weekStart: 1 };
   assert.deepEqual(slotsBetween(flexible, "2026-12-12", "2027-12-31", 3, true).map((slot) => slot.dueDate), ["2026-12-13", "2026-12-20", "2026-12-27"]);
+});
+
+const weekly = { frequency: "weekly" as const, interval: 1, weekdays: [], until: null, times: [] };
+test("repeating events need a rule that fits the event", () => {
+  for (const value of [{ ...draft, repeat: weekly }, { ...draft, repeat: { ...weekly, frequency: "daily" as const } }, { ...draft, repeat: { ...weekly, weekdays: [1, 3, 5] } },
+    { ...draft, startTime: "09:00", endTime: "09:30", repeat: { ...weekly, frequency: "daily" as const, times: ["09:00", "13:00", "19:00"] } },
+    // A night shift that runs past midnight can still repeat every day.
+    { ...draft, startTime: "22:00", endDate: "2026-12-12", endTime: "06:00", repeat: { ...weekly, frequency: "daily" as const } }]) {
+    assert.equal(eventDraftSchema.safeParse(value).success, true, JSON.stringify(value));
+  }
+  // An older client sends no repeat at all.
+  const older: Partial<EventDraft> = { ...draft }; delete older.repeat;
+  assert.equal(eventDraftSchema.parse(older).repeat, null);
+  for (const value of [{ ...draft, repeat: { ...weekly, frequency: "monthly" as const, weekdays: [1] } }, { ...draft, repeat: { ...weekly, weekdays: [3, 1] } },
+    { ...draft, repeat: { ...weekly, until: "2026-12-10" } }, { ...draft, repeat: { ...weekly, interval: 0 } },
+    // Lasting longer than the gap to the next repeat would overlap it.
+    { ...draft, allDay: true, startTime: null, endTime: null, endDate: "2026-12-12", repeat: { ...weekly, frequency: "daily" as const } },
+    { ...draft, allDay: true, startTime: null, endTime: null, endDate: "2026-12-12", repeat: { ...weekly, weekdays: [5, 6] } },
+    { ...draft, repeat: { ...weekly, times: ["16:00"] } }, { ...draft, repeat: { ...weekly, times: ["10:00", "16:00"] } }, { ...draft, repeat: { ...weekly, times: ["16:00", "16:00"] } },
+    { ...draft, repeat: { ...weekly, times: ["16:00", "16:30"] } }, { ...draft, allDay: true, startTime: null, endTime: null, repeat: { ...weekly, times: ["16:00", "18:00"] } },
+    { ...draft, repeat: { ...weekly, times: ["16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"] } }]) {
+    assert.equal(eventDraftSchema.safeParse(value).success, false, JSON.stringify(value));
+  }
+});
+function row(value: EventDraft, skipped: string[] = []) {
+  return { id: randomUUID(), version: 1, ...eventColumns(value, 1), skippedOccurrences: skipped };
+}
+test("repeating events expand into the range, keep local times across clock changes and skip removed repeats", () => {
+  const monthly = row({ ...draft, startDate: "2027-01-31", endDate: "2027-01-31", repeat: { ...weekly, frequency: "monthly" } });
+  assert.deepEqual(eventInstances(monthly, "2027-02-01", "2027-03-31", 50).map((event) => event.startDate), ["2027-02-28", "2027-03-31"]);
+  // 16:00 in Budapest is 15:00 UTC in winter and 14:00 UTC in summer.
+  const daily = row({ ...draft, startDate: "2027-03-27", endDate: "2027-03-27", repeat: { ...weekly, frequency: "daily", until: "2027-03-29" } }, ["2027-03-29"]);
+  assert.deepEqual(eventInstances(daily, "2027-03-01", "2027-03-31", 50).map((event) => [event.occurrence, event.startAt, event.endTime]), [["2027-03-27", "2027-03-27T15:00:00.000Z", "17:00"], ["2027-03-28", "2027-03-28T14:00:00.000Z", "17:00"]]);
+  // A repeat that started before the range but lasts into it is shown.
+  const overnight = row({ ...draft, startTime: "22:00", endDate: "2026-12-12", endTime: "06:00", repeat: { ...weekly, frequency: "daily" } });
+  assert.deepEqual(eventInstances(overnight, "2026-12-20", "2026-12-20", 50).map((event) => [event.startDate, event.endDate]), [["2026-12-19", "2026-12-20"], ["2026-12-20", "2026-12-21"]]);
+  const several = row({ ...draft, startTime: "09:00", endTime: "09:15", repeat: { ...weekly, frequency: "daily", times: ["09:00", "19:00"] } }, ["2026-12-12@19:00"]);
+  assert.deepEqual(eventInstances(several, "2026-12-12", "2026-12-12", 50).map((event) => [event.occurrence, event.startTime, event.endTime]), [["2026-12-12@09:00", "09:00", "09:15"]]);
+  assert.equal(isOccurrence(several, "2026-12-13@19:00"), true);
+  assert.equal(isOccurrence(several, "2026-12-13"), false);
+  assert.equal(isOccurrence(several, "2026-12-13@12:00"), false);
+  assert.equal(isOccurrence(several, "2026-12-10@09:00"), false);
+  assert.equal(eventInstances(row(draft), "2026-12-11", "2026-12-11", 50)[0]!.occurrence, null);
 });

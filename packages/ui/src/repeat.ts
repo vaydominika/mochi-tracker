@@ -1,4 +1,4 @@
-import type { RepeatRule, TaskRecord } from "@mochi/api-contracts";
+import type { CalendarEventRecord, RepeatRule, TaskRecord } from "@mochi/api-contracts";
 
 // 1 January 2024 was a Monday, so ISO weekday n is that date plus n - 1 days.
 function weekdayName(day: number, width: "short" | "long") {
@@ -36,3 +36,14 @@ export function repeatLabel(repeat: RepeatRule & { start: string }) {
 
 // Whether a task's shown occurrence is an any-day-this-week or month one.
 export function isFlexible(task: TaskRecord) { return Boolean(task.repeat?.flexible); }
+
+// Plain words for a repeating event, such as "Every week on Tue at 09:00 and 19:00".
+export function eventRepeatLabel(event: Pick<CalendarEventRecord, "repeat">) {
+  const repeat = event.repeat;
+  if (!repeat) { return "Doesn’t repeat"; }
+  const isoDay = new Date(`${repeat.startDate}T12:00:00Z`).getUTCDay() || 7;
+  const weekdays = repeat.frequency === "weekly" && repeat.weekdays.length === 0 ? [isoDay] : repeat.weekdays;
+  const words = repeatLabel({ ...repeat, weekdays, flexible: false, missed: "keep", start: repeat.startDate });
+  const times = repeat.times.length > 1 ? ` at ${repeat.times.slice(0, -1).join(", ")} and ${repeat.times.at(-1)}` : "";
+  return words + times;
+}

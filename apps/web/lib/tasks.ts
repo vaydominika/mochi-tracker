@@ -2,11 +2,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase, type Prisma } from "@mochi/db";
 import { Temporal } from "@js-temporal/polyfill";
-import { calendarEventLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
+import { calendarEventLimit, eventSkipLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
 import { compareSoonest } from "./task-order";
 import { plannedSlots, slotDueAt, slotsBetween, type RepeatPlan } from "./recurrence";
-import { compareEvents, eventColumns, eventSelect, eventsBetween, publicEvent } from "./calendar";
+import { compareEvents, eventColumns, eventInstances, eventSelect, eventsBetween, isOccurrence, publicEvent, sameEventSchedule } from "./calendar";
 
 export class TaskProblem extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) { super(message); }
@@ -214,8 +214,12 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       }
       upcoming.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || byDueTime(left, right));
       // Events still to come today and in the next few days, for the same card.
-      const upcomingEvents = (await tx.calendarEvent.findMany({ where: { ...eventsBetween(userId, date, Temporal.PlainDate.from(date).add({ days: upcomingDays }).toString()), OR: [{ allDay: true, startDate: { gte: day } }, { allDay: false, endAt: { gt: new Date() } }] }, select: eventSelect, orderBy: [{ startDate: "asc" }, { startAt: "asc" }], take: 200 }))
-        .map(publicEvent).sort(compareEvents).slice(0, upcomingLimit);
+      const lastUpcoming = Temporal.PlainDate.from(date).add({ days: upcomingDays }).toString();
+      const now = new Date().toISOString();
+      const upcomingEvents = (await tx.calendarEvent.findMany({ where: eventsBetween(userId, date, lastUpcoming), select: eventSelect, orderBy: [{ startDate: "asc" }, { startAt: "asc" }], take: calendarEventLimit }))
+        .flatMap((row) => eventInstances(row, date, lastUpcoming, 64))
+        .filter((event) => event.startDate <= lastUpcoming && (event.allDay ? event.startDate >= date : event.endAt! > now))
+        .sort(compareEvents).slice(0, upcomingLimit);
       const toRecord = ({ task, ...occurrence }: (typeof today)[number]) => publicTask(task, occurrence);
       overdue.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || byDueTime(left, right));
       flexible.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || left.task.title.localeCompare(right.task.title) || left.id.localeCompare(right.id));
@@ -271,12 +275,14 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       }
       planned.sort((left, right) => left.date.localeCompare(right.date) || (left.time ?? "~").localeCompare(right.time ?? "~") || left.title.localeCompare(right.title));
       occurrences.sort((left, right) => (left.dueDate!.getTime() - right.dueDate!.getTime()) || byDueTime(left, right));
-      return { kind: "calendar", from: command.from, to: command.to, timezone, events: events.map(publicEvent), tasks: occurrences.map(({ task, ...occurrence }) => publicTask(task, occurrence)), planned };
+      const shown = events.flatMap((row) => eventInstances(row, command.from, command.to, 300)).sort(compareEvents).slice(0, calendarEventLimit);
+      return { kind: "calendar", from: command.from, to: command.to, timezone, events: shown, tasks: occurrences.map(({ task, ...occurrence }) => publicTask(task, occurrence)), planned };
     }
-    if (command.kind === "create-event" || command.kind === "update-event" || command.kind === "delete-event") {
+    if (command.kind === "create-event" || command.kind === "update-event" || command.kind === "delete-event" || command.kind === "skip-event") {
       const missingEvent = (): never => { throw new TaskProblem(404, "NOT_FOUND", "This event is unavailable."); };
+      const weekStart = (await userToday()).weekStart;
       const columnsFor = (draft: Parameters<typeof eventColumns>[0]) => {
-        try { return eventColumns(draft); }
+        try { return eventColumns(draft, draft.repeat ? weekStart : 1); }
         catch { throw new TaskProblem(400, "INVALID_TIME", "This local time is missing or repeated because the clocks change. Choose another time."); }
       };
       if (command.kind === "create-event") {
@@ -294,9 +300,20 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
         return { kind: "event", event: publicEvent(event) };
       }
       const current = await tx.calendarEvent.findFirst({ where: { id: command.id, userId }, select: eventSelect }) ?? missingEvent();
+      // A retried removal of a repeat that is already gone succeeds.
+      if (command.kind === "skip-event" && current.skippedOccurrences.includes(command.occurrence)) { return { kind: "event", event: publicEvent(current) }; }
       if (current.version !== command.version) { stale(); }
       if (command.kind === "update-event") {
-        const event = await tx.calendarEvent.update({ where: { id: command.id, userId, version: command.version }, data: { ...columnsFor(command.draft), version: { increment: 1 } }, select: eventSelect });
+        const columns = columnsFor(command.draft);
+        // Removed repeats stay removed only while the days, times and rule are unchanged.
+        const skippedOccurrences = columns.repeatFrequency && sameEventSchedule(current, columns) ? current.skippedOccurrences : [];
+        const event = await tx.calendarEvent.update({ where: { id: command.id, userId, version: command.version }, data: { ...columns, skippedOccurrences, version: { increment: 1 } }, select: eventSelect });
+        return { kind: "event", event: publicEvent(event) };
+      }
+      if (command.kind === "skip-event") {
+        if (!isOccurrence(current, command.occurrence)) { throw new TaskProblem(400, "INVALID", "This event does not repeat on that day."); }
+        if (current.skippedOccurrences.length >= eventSkipLimit) { throw new TaskProblem(422, "LIMIT", "Too many repeats of this event have been removed. Change its repeat instead."); }
+        const event = await tx.calendarEvent.update({ where: { id: command.id, userId, version: command.version }, data: { skippedOccurrences: [...current.skippedOccurrences, command.occurrence].sort(), version: { increment: 1 } }, select: eventSelect });
         return { kind: "event", event: publicEvent(event) };
       }
       // As with tasks, a late retry of the creation cannot bring a deleted event back.

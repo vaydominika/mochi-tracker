@@ -107,6 +107,15 @@ model CalendarEvent {
   timezone    String
   startAt     DateTime?
   endAt       DateTime?
+  // Repeat rule (CAL-02 repeating events); repeatFrequency is null for a
+  // one-off event. startDate..lastDate and the times describe the first repeat.
+  repeatFrequency    String?
+  repeatInterval     Int @default(1)
+  repeatWeekdays     Int[] @default([])
+  repeatUntil        DateTime? @db.Date
+  repeatTimes        String[] @default([])
+  repeatWeekStart    Int @default(1)
+  skippedOccurrences String[] @default([])
   version     Int @default(1)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
