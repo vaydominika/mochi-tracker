@@ -172,6 +172,29 @@ test("search/filter/sort/pagination and category changes remain owner scoped", a
   } finally { await owner.context.dispose(); }
 });
 
+test("soonest first lists what is waiting, then today and later, then undated and done tasks, across pages", async () => {
+  const owner = await verifiedAccount();
+  try {
+    await owner.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
+    const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+    const done = await createTask(owner.context, { title: "Already done", dueDate: day(-3), timezone: "UTC" });
+    expect((await call(owner.context, { kind: "complete-task", id: done.id, completed: true })).status()).toBe(200);
+    await createTask(owner.context, { title: "No date yet" });
+    await createTask(owner.context, { title: "Next week", dueDate: day(7), timezone: "UTC" });
+    await createTask(owner.context, { title: "Today any time", dueDate: day(0), timezone: "UTC" });
+    await createTask(owner.context, { title: "Today at noon", dueDate: day(0), dueTime: "12:00", timezone: "UTC" });
+    await createTask(owner.context, { title: "Still waiting", dueDate: day(-2), timezone: "UTC" });
+    const list = taskResultSchema.parse(await (await call(owner.context, { kind: "list-tasks", query: defaultTaskQuery })).json());
+    if (list.kind !== "tasks") { throw new Error("List failed."); }
+    expect(list.tasks.map((task) => task.title)).toEqual(["Still waiting", "Today at noon", "Today any time", "Next week", "No date yet", "Already done"]);
+    expect(list.total).toBe(6);
+    for (let index = 0; index < 30; index++) { await createTask(owner.context, { title: `Later ${String(index).padStart(2, "0")}`, dueDate: day(30), timezone: "UTC" }); }
+    const second = taskResultSchema.parse(await (await call(owner.context, { kind: "list-tasks", query: { ...defaultTaskQuery, page: 1 } })).json());
+    if (second.kind !== "tasks") { throw new Error("List failed."); }
+    expect(second.total).toBe(36); expect(second.tasks.map((task) => task.title)).toEqual(["Later 26", "Later 27", "Later 28", "Later 29", "No date yet", "Already done"]);
+  } finally { await owner.context.dispose(); }
+});
+
 test("tasks UI creates categories/tasks, edits, restores and confirms permanent deletion", async ({ page }) => {
   const owner = await verifiedAccount();
   await owner.context.put("/api/v1/settings", { data: { timezone: "Europe/Budapest", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
