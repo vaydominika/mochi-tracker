@@ -1,0 +1,82 @@
+name: desktop installers
+# Builds Mochi's installers for Windows, macOS and Linux.
+# - Run it by hand (Actions → desktop installers → Run workflow) to get the
+#   installers as downloadable artifacts on that run.
+# - Pull requests that change the desktop app build them as artifacts too.
+# - Push a tag such as v0.1.0 to also attach them to a draft GitHub release.
+# The server address comes from the repository variable MOCHI_SERVER_URL
+# (Settings → Secrets and variables → Actions → Variables), e.g. https://mochi.example.com
+on:
+  workflow_dispatch:
+  # Pull requests that touch the desktop app build them too, to try before merging.
+  pull_request:
+    paths: ["apps/desktop/**", "scripts/package-desktop.mjs", ".github/workflows/desktop-release.yml"]
+  push:
+    tags: ["v*"]
+concurrency:
+  group: desktop-installers-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+            files: |
+              apps/desktop/release/*.exe
+              apps/desktop/release/*.blockmap
+              apps/desktop/release/latest.yml
+          - os: macos-latest
+            target: --mac
+            files: |
+              apps/desktop/release/*.dmg
+              apps/desktop/release/*.blockmap
+              apps/desktop/release/latest-mac.yml
+          - os: ubuntu-latest
+            target: --linux
+            files: |
+              apps/desktop/release/*.AppImage
+              apps/desktop/release/*.deb
+              apps/desktop/release/latest-linux.yml
+    runs-on: ${{ matrix.os }}
+    env:
+      MOCHI_SERVER_URL: ${{ vars.MOCHI_SERVER_URL }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Use the tag as the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm pkg set version="${GITHUB_REF_NAME#v}" --workspace @mochi/desktop
+      - run: npm run package:desktop -- ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mochi-${{ runner.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Attach the installers to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Mochi $GITHUB_REF_NAME" --notes "Mochi for Windows, macOS and Linux."
+          gh release upload "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --clobber

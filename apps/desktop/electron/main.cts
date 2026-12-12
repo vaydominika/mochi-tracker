@@ -1,11 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from "electron";
 import { stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { DesktopRuntime } from "@mochi/api-contracts/desktop";
-import { apiBaseUrl, DEVELOPMENT_RENDERER, isTrustedRenderer, parseAccountCommand, rendererCsp, rendererFile } from "./security.cjs";
+import { DEVELOPMENT_RENDERER, isTrustedRenderer, parseAccountCommand, rendererCsp, rendererFile } from "./security.cjs";
 import { AUTH_CHANNEL, createDesktopAccounts } from "./accounts.cjs";
 import { startDesktopReminders } from "./reminders.cjs";
+import { resolveServerAddress, writeServerTemplate } from "./server-address.cjs";
 
 app.setName("Mochi");
 // Windows shows notifications only for an app with its own id.
@@ -17,17 +18,24 @@ if (process.env.MOCHI_SMOKE_TEST === "1" && process.env.MOCHI_SMOKE_USER_DATA) {
 const primaryInstance = app.requestSingleInstanceLock();
 const development = process.env.MOCHI_DESKTOP_DEV === "1" && !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
-const accounts = primaryInstance ? createDesktopAccounts() : null;
+const server = resolveServerAddress({ environment: process.env.MOCHI_API_URL, packaged: app.isPackaged, userData: app.getPath("userData"), bundled: __dirname });
+const accounts = primaryInstance && server.ok ? createDesktopAccounts(server.origin) : null;
 if (accounts) {
-  protocol.registerSchemesAsPrivileged([{ scheme: "mochi", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
   // Keep our own CSP and sender-validated IPC; use the vendor PKCE/deep-link flow.
   accounts.sdk.setupMain({ scheme: process.env.MOCHI_SMOKE_TEST !== "1", csp: false, bridges: false, getWindow: () => mainWindow });
+  // Each call replaces the previous list, and the SDK above registers its
+  // sign-in scheme: list both here, after it, so mochi://app stays a secure
+  // context (crypto.randomUUID and friends need one).
+  protocol.registerSchemesAsPrivileged([
+    { scheme: "mochi", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+    { scheme: "com.mochitracker.app", privileges: { standard: false, secure: true } },
+  ]);
 }
 
 async function openWindow(): Promise<void> {
   const desktopAccounts = accounts;
-  if (!desktopAccounts) { return; }
-  const serverOrigin = apiBaseUrl(process.env.MOCHI_API_URL, app.isPackaged);
+  if (!desktopAccounts || !server.ok) { return; }
+  const serverOrigin = server.origin;
   const policy = rendererCsp(serverOrigin, development);
   const rendererRoot = resolve(__dirname, "../renderer");
 
@@ -108,7 +116,26 @@ async function openWindow(): Promise<void> {
   if (process.env.MOCHI_SMOKE_TEST !== "1") { startDesktopReminders((id) => desktopAccounts.dueReminders(id), () => mainWindow); }
 }
 
-if (primaryInstance) {
+// Without a usable server address there is nothing to show: say where to set it.
+async function explainServerAddress(): Promise<void> {
+  if (server.ok) { return; }
+  writeServerTemplate(server.settingsFile, dirname(server.settingsFile));
+  const { response } = await dialog.showMessageBox({
+    type: "info",
+    title: "Mochi needs its server address",
+    message: server.reason,
+    detail: `Put the address of your Mochi server in this file, then open Mochi again:\n\n${server.settingsFile}\n\nFor example:\n{ "serverUrl": "https://mochi.example.com" }`,
+    buttons: ["Show the file", "Close"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) { shell.showItemInFolder(server.settingsFile); }
+  app.quit();
+}
+
+if (primaryInstance && !server.ok) {
+  app.whenReady().then(explainServerAddress).catch(() => { app.quit(); });
+} else if (primaryInstance) {
   app.whenReady().then(openWindow).catch(() => {
     dialog.showErrorBox("Mochi couldn’t open", "Check the app configuration and try again.");
     app.quit();
