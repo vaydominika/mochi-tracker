@@ -93,8 +93,8 @@ test("the calendar shows tasks on their days, planned repeats ahead, and events 
     };
     const dentist = await create({ title: "Dentist", dueDate: day(2), dueTime: "10:15", timezone: "UTC" });
     await create({ title: "Someday" });
-    const weekly = await create({ title: "Bins out", dueDate: day(0), timezone: "UTC", repeat: { frequency: "weekly", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep" } });
-    await create({ title: "Any day this week", dueDate: day(0), timezone: "UTC", repeat: { frequency: "weekly", interval: 1, weekdays: [], flexible: true, until: null, missed: "keep" } });
+    const weekly = await create({ title: "Bins out", dueDate: day(0), timezone: "UTC", repeat: { frequency: "weekly", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep", times: [] } });
+    await create({ title: "Any day this week", dueDate: day(0), timezone: "UTC", repeat: { frequency: "weekly", interval: 1, weekdays: [], flexible: true, until: null, missed: "keep", times: [] } });
     const archived = await create({ title: "Archived", dueDate: day(2), timezone: "UTC" });
     await call(owner.context, { kind: "archive-task", id: archived.id, version: archived.version, archived: true });
 

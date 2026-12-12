@@ -59,6 +59,8 @@ model Task {
   repeatStart     DateTime? @db.Date
   repeatUntil     DateTime? @db.Date
   repeatTime      String?
+  // Every time of day when it comes round more than once a day, earliest first.
+  repeatTimes     String[] @default([])
   repeatTimezone  String?
   repeatWeekStart Int @default(1)
   repeatMissed    String @default("keep")

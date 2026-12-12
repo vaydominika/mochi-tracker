@@ -58,3 +58,13 @@ test("soonest first puts waiting dated tasks first, timed before all-day, then u
   const order = Object.entries(rows).sort(([, left], [, right]) => compareSoonest(left, right)).map(([name]) => name);
   assert.deepEqual(order, ["waiting", "todayMorning", "todayAllDay", "lateAllDay", "undated", "doneEarly", "skipped"]);
 });
+test("several times a day need two to six ordered times starting with the task's time", () => {
+  const daily = { frequency: "daily", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep" } as const;
+  const base = { ...draft, dueDate: "2026-12-11", dueTime: "09:00", timezone: "UTC" };
+  assert.equal(taskDraftSchema.safeParse({ ...base, repeat: { ...daily, times: ["09:00", "19:00"] } }).success, true);
+  assert.deepEqual(taskDraftSchema.parse({ ...base, repeat: daily }).repeat?.times, []);
+  for (const times of [["09:00"], ["19:00", "09:00"], ["10:00", "19:00"], ["09:00", "09:00"], ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], ["09:00", "25:00"]]) {
+    assert.equal(taskDraftSchema.safeParse({ ...base, repeat: { ...daily, times } }).success, false, times.join());
+  }
+  assert.equal(taskDraftSchema.safeParse({ ...base, dueTime: null, repeat: { ...daily, frequency: "weekly", flexible: true, times: ["09:00", "19:00"] } }).success, false);
+});

@@ -37,17 +37,28 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
     const timezone = draft.timezone ?? preferences.timezone;
     const dueDate = draft.dueDate ?? todayIn(timezone);
     const weekdays = next.frequency === "weekly" && !next.flexible && next.weekdays.length === 0 ? [isoWeekday(dueDate)] : next.weekdays;
-    setDraft({ ...draft, dueDate, timezone, dueTime: next.flexible ? null : draft.dueTime, repeat: { ...next, weekdays } });
+    setDraft({ ...draft, dueDate, timezone, dueTime: next.flexible ? null : draft.dueTime, repeat: { ...next, weekdays, times: next.flexible ? [] : next.times } });
   }
   function chooseFrequency(value: string) {
     if (value === "none") { setRepeat(null); return; }
     const frequency = value as RepeatFrequency;
-    setRepeat({ frequency, interval: repeat?.interval ?? 1, weekdays: [], flexible: false, until: repeat?.until ?? null, missed: repeat?.missed ?? "keep" });
+    setRepeat({ frequency, interval: repeat?.interval ?? 1, weekdays: [], flexible: false, until: repeat?.until ?? null, missed: repeat?.missed ?? "keep", times: repeat?.times ?? [] });
   }
   function toggleDay(day: number) {
     if (!repeat) { return; }
     const chosen = repeat.weekdays.includes(day) ? repeat.weekdays.filter((value) => value !== day) : [...repeat.weekdays, day].sort((a, b) => a - b);
     setDraft({ ...draft, repeat: { ...repeat, weekdays: chosen } });
+  }
+  // Several times a day: the first time is the task's own time under When.
+  const dayTimes = repeat && !repeat.flexible && draft.dueTime ? (repeat.times.length > 0 ? repeat.times : [draft.dueTime]) : [];
+  function setTimes(times: string[]) {
+    if (!repeat) { return; }
+    setDraft({ ...draft, dueTime: times[0] ?? draft.dueTime, repeat: { ...repeat, times: times.length > 1 ? times : [] } });
+  }
+  function addTime() {
+    const last = dayTimes.at(-1) ?? "08:00";
+    const hour = Math.min(Number(last.slice(0, 2)) + 4, 23);
+    setTimes([...dayTimes, `${String(hour).padStart(2, "0")}:${last.slice(3)}`]);
   }
   const startDay = draft.dueDate ? new Date(`${draft.dueDate}T12:00:00Z`) : null;
   const zone = draft.timezone ?? preferences.timezone;
@@ -69,7 +80,14 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
   return <form className="task-editor" onSubmit={(event) => {
     event.preventDefault();
     if (repeat?.frequency === "weekly" && !repeat.flexible && repeat.weekdays.length === 0) { setValidation("Choose at least one day of the week."); setRepeatOpen(true); return; }
-    const parsed = taskDraftSchema.safeParse(draft);
+    let ready = draft;
+    if (repeat && repeat.times.length > 1) {
+      // Keep the times in order, earliest first; the first is the task's time.
+      const times = [...repeat.times].sort();
+      if (new Set(times).size !== times.length) { setValidation("Each time can be used once."); setRepeatOpen(true); return; }
+      ready = { ...draft, dueTime: times[0]!, repeat: { ...repeat, times } };
+    }
+    const parsed = taskDraftSchema.safeParse(ready);
     if (!parsed.success) {
       const custom = parsed.error.issues.find((issue) => issue.code === "custom" && issue.path.length === 0);
       setValidation(custom?.message ?? "Enter a title and check the date, time and timezone."); return;
@@ -90,7 +108,7 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
         </div>
         {(picking || draft.dueDate) && <div className="preferences-pair task-due-fields">
           {picking && <div className="account-field"><label htmlFor={`${prefix}-date`}>{repeat ? "Starts on" : "Due date"}</label><input id={`${prefix}-date`} type="date" min="1900-01-01" max="2100-12-31" required={Boolean(repeat)} value={draft.dueDate ?? ""} onChange={(event) => { chooseDay(event.target.value || null); }} /></div>}
-          <div className="account-field"><label htmlFor={`${prefix}-time`}>{repeat ? "At" : "Due time"}</label><input id={`${prefix}-time`} type="time" disabled={!draft.dueDate || Boolean(repeat?.flexible)} value={draft.dueTime ?? ""} onChange={(event) => { setDraft({ ...draft, dueTime: event.target.value || null }); }} /><span className="field-help">{repeat?.flexible ? "No set time for any-day tasks." : "Leave blank for all day."}</span></div>
+          <div className="account-field"><label htmlFor={`${prefix}-time`}>{repeat ? "At" : "Due time"}</label><input id={`${prefix}-time`} type="time" disabled={!draft.dueDate || Boolean(repeat?.flexible)} value={draft.dueTime ?? ""} onChange={(event) => { const time = event.target.value || null; setDraft({ ...draft, dueTime: time, repeat: repeat && repeat.times.length > 1 ? { ...repeat, times: time ? [time, ...repeat.times.slice(1)] : [] } : repeat }); }} /><span className="field-help">{repeat?.flexible ? "No set time for any-day tasks." : "Leave blank for all day."}</span></div>
         </div>}
         {picking && draft.dueDate && <div className="account-field"><label htmlFor={`${prefix}-zone`}>Task timezone</label><TimezonePicker id={`${prefix}-zone`} value={zone} timezones={zones} onChange={(timezone) => { setDraft({ ...draft, timezone }); }} disabled={busy} describedBy={`${prefix}-zone-help`} /><span id={`${prefix}-zone-help`} className="field-help">The saved date and time stay in this timezone.</span></div>}
       </fieldset>
@@ -101,7 +119,7 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
           <strong>{repeat && draft.dueDate ? `Repeats: ${repeatLabel({ ...repeat, start: draft.dueDate }).replace(/^Every/u, "every")}` : "Doesn’t repeat"}</strong>
           <button type="button" aria-expanded={repeatOpen} aria-controls={`${prefix}-repeat-panel`} onClick={() => { setRepeatOpen(!repeatOpen); }}>Change</button>
         </div>
-        {repeat && !repeatOpen && (draft.dueTime || repeat.until) && <div className="repeat-card-times">{draft.dueTime && <span>{draft.dueTime}</span>}{repeat.until && <span className="repeat-card-note">Until {repeat.until}</span>}</div>}
+        {repeat && !repeatOpen && (draft.dueTime || repeat.until) && <div className="repeat-card-times">{draft.dueTime && (dayTimes.length > 1 ? dayTimes.map((time) => <span key={time}>{time}</span>) : <span>{draft.dueTime}</span>)}{repeat.until && <span className="repeat-card-note">Until {repeat.until}</span>}</div>}
         <div id={`${prefix}-repeat-panel`} hidden={!repeatOpen} className="repeat-panel">
           <div className="account-field"><label htmlFor={`${prefix}-repeat`}>Repeat</label><PreferenceSelect id={`${prefix}-repeat`} value={repeat?.frequency ?? "none"} onChange={chooseFrequency} disabled={busy} options={[{ value: "none", label: "Does not repeat" }, { value: "daily", label: "Daily" }, { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }, { value: "yearly", label: "Yearly" }]} /></div>
           {repeat && <div className="repeat-fields">
@@ -116,6 +134,17 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
             </div></fieldset>}
             {repeat.frequency === "monthly" && !repeat.flexible && startDay && <p className="field-help">On the {ordinal(startDay.getUTCDate())} of the month{startDay.getUTCDate() > 28 ? ", or the last day when a month is shorter" : ""}.</p>}
             {repeat.frequency === "yearly" && startDay && <p className="field-help">Every year on {new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" }).format(startDay)}.</p>}
+            {!repeat.flexible && <fieldset className="repeat-times"><legend>Times of day</legend>
+              {dayTimes.length === 0 ? <p className="field-help">Choose a time under When to add more times of day.</p> : <div className="repeat-times-list">
+                {dayTimes.map((time, index) => <span key={index} className="repeat-time">
+                  <label className="sr-only" htmlFor={`${prefix}-time-${index}`}>{index === 0 ? "First time" : `Time ${index + 1}`}</label>
+                  <input id={`${prefix}-time-${index}`} type="time" required value={time} onChange={(event) => { const times = [...dayTimes]; times[index] = event.target.value; if (event.target.value) { setTimes(times); } }} />
+                  {index > 0 && <button type="button" className="repeat-time-remove" aria-label={`Remove ${time}`} onClick={() => { setTimes(dayTimes.filter((_, at) => at !== index)); }}>×</button>}
+                </span>)}
+                {dayTimes.length < 6 && <button type="button" className="editor-chip editor-chip-new" onClick={addTime}>+ Add a time</button>}
+              </div>}
+              {dayTimes.length > 1 && <p className="field-help">Each time is its own tick, so the morning one can be done while the evening one waits.</p>}
+            </fieldset>}
             <div className="repeat-toggle"><input id={`${prefix}-missed`} type="checkbox" checked={repeat.missed === "skip"} aria-describedby={`${prefix}-missed-help`} onChange={(event) => { setDraft({ ...draft, repeat: { ...repeat, missed: event.target.checked ? "skip" : "keep" } }); }} /><div><label htmlFor={`${prefix}-missed`}>Let missed ones go</label><p id={`${prefix}-missed-help`} className="field-help">A repeat you miss is skipped instead of waiting for you.</p></div></div>
             <div className="account-field"><label htmlFor={`${prefix}-until`}>Ends on</label><input id={`${prefix}-until`} type="date" min={draft.dueDate ?? "1900-01-01"} max="2100-12-31" value={repeat.until ?? ""} onChange={(event) => { setDraft({ ...draft, repeat: { ...repeat, until: event.target.value || null } }); }} /><span className="field-help">Leave blank to keep repeating. It starts on the day chosen under When.</span></div>
           </div>}

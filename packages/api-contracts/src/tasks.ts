@@ -13,8 +13,12 @@ export const repeatRuleSchema = z.object({
   frequency: z.enum(repeatFrequencies), interval: z.number().int().min(1).max(99),
   weekdays: z.array(z.number().int().min(1).max(7)).max(7), flexible: z.boolean(),
   until: z.iso.date().nullable(), missed: z.enum(["keep", "skip"]),
+  // Several times a day (REC-02): empty for one time or none, else every time,
+  // earliest first, starting with the task's due time. Older clients send none.
+  times: z.array(z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)).max(6).default([]),
 }).strict();
 export type RepeatRule = z.infer<typeof repeatRuleSchema>;
+export const repeatTimesLimit = 6;
 export const taskDraftSchema = z.object({
   title: z.string().trim().min(1).max(200), notes: z.string().trim().max(4000), priority: z.enum(["low", "normal", "high"]),
   categoryId: z.uuid().nullable(), dueDate: z.iso.date().nullable(), dueTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullable(),
@@ -36,6 +40,12 @@ export const taskDraftSchema = z.object({
     if (repeat.weekdays.length > 0 && (repeat.frequency !== "weekly" || repeat.flexible)) { context.addIssue({ code: "custom", message: "Weekdays are only for tasks on chosen days of the week." }); }
     // Strictly ascending keeps one spelling per rule, so retries compare equal.
     if (repeat.weekdays.some((day, index) => index > 0 && day <= repeat.weekdays[index - 1]!)) { context.addIssue({ code: "custom", message: "List each weekday once, Monday first." }); }
+    if (repeat.times.length > 0) {
+      if (repeat.flexible) { context.addIssue({ code: "custom", message: "An any-time-this-week or month task has no times." }); }
+      else if (repeat.times.length < 2) { context.addIssue({ code: "custom", message: "Add a second time, or keep just the one." }); }
+      else if (repeat.times[0] !== value.dueTime) { context.addIssue({ code: "custom", message: "The first time must be the task’s time." }); }
+      else if (repeat.times.some((time, index) => index > 0 && time <= repeat.times[index - 1]!)) { context.addIssue({ code: "custom", message: "Each time can be used once. Put them in order, earliest first." }); }
+    }
     if (repeat.until && (!value.dueDate || repeat.until < value.dueDate || repeat.until > "2100-12-31")) { context.addIssue({ code: "custom", message: "The end date must be on or after the start date." }); }
   }
 });

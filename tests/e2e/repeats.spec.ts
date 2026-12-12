@@ -9,7 +9,7 @@ function dayInZone(timezone: string, offsetDays = 0) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   return new Date(Date.parse(`${today}T00:00:00Z`) + offsetDays * 86400000).toISOString().slice(0, 10);
 }
-const daily: RepeatRule = { frequency: "daily", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep" };
+const daily: RepeatRule = { frequency: "daily", interval: 1, weekdays: [], flexible: false, until: null, missed: "keep", times: [] };
 function draft(fields: Partial<TaskDraft> = {}): TaskDraft {
   return { title: "Learn German", notes: "", priority: "normal", categoryId: null, dueDate: dayInZone("UTC"), dueTime: null, timezone: "UTC", repeat: daily, ...fields };
 }
@@ -236,5 +236,85 @@ test("a repeat still waiting can be skipped from My Day and undone", async ({ pa
     await expect(waiting).toContainText("Skipped");
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(waiting).toContainText("since yesterday");
+  } finally { await owner.context.dispose(); }
+});
+
+test("a twice-daily repeat has its own occurrence per time; ticking the morning one leaves the evening one (AC-01)", async () => {
+  const owner = await verifiedAccount(); const other = await verifiedAccount();
+  try {
+    await owner.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
+    const twice = { ...daily, times: ["09:00", "19:00"] };
+    for (const repeat of [{ ...daily, times: ["09:00"] }, { ...daily, times: ["19:00", "09:00"] }, { ...daily, times: ["10:00", "19:00"] }, { ...daily, times: ["09:00", "09:00"] },
+      { ...daily, frequency: "weekly", flexible: true, times: ["09:00", "19:00"] }, { ...daily, times: ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00"] }]) {
+      expect((await call(owner.context, { kind: "create-task", commandId: randomUUID(), draft: draft({ dueTime: "09:00", repeat: repeat as RepeatRule }) })).status()).toBe(400);
+    }
+    // An older client that sends no times still makes a once-a-day repeat.
+    const older: Partial<RepeatRule> = { ...daily }; delete older.times;
+    expect((await call(owner.context, { kind: "create-task", commandId: randomUUID(), draft: { ...draft({ title: "Older client" }), repeat: older } })).status()).toBe(200);
+
+    const litter = await createTask(owner.context, { title: "Clean the litter box", dueTime: "09:00", repeat: twice });
+    expect(litter.repeat?.times).toEqual(["09:00", "19:00"]);
+    expect(litter.occurrence.dueTime).toBe("09:00");
+    const day = await myDay(owner.context);
+    const slots = day.today.filter((task) => task.id === litter.id);
+    expect(slots.map((task) => task.occurrence.dueTime)).toEqual(["09:00", "19:00"]);
+    expect(new Set(slots.map((task) => task.occurrence.id)).size).toBe(2);
+
+    const [morning, evening] = slots as [TaskRecord, TaskRecord];
+    expect((await call(other.context, { kind: "complete-task", id: litter.id, occurrenceId: morning.occurrence.id, completed: true })).status()).toBe(404);
+    await parsed(await call(owner.context, { kind: "complete-task", id: litter.id, occurrenceId: morning.occurrence.id, completed: true }));
+    const after = (await myDay(owner.context)).today.filter((task) => task.id === litter.id);
+    expect(after.map((task) => task.occurrence.status)).toEqual(["completed", "pending"]);
+    // The task now shows the evening one to tick off.
+    expect((await getTask(owner.context, litter.id)).occurrence.id).toBe(evening.occurrence.id);
+
+    // Tomorrow has two new, distinct occurrences.
+    const database = await testDatabase();
+    try {
+      const rows = await database.query('SELECT "nominalKey", "dueTime", status FROM "TaskOccurrence" WHERE "taskId"=$1 AND "dueDate"=$2 ORDER BY "dueTime"', [litter.id, dayInZone("UTC", 1)]);
+      expect(rows.rows).toEqual([{ nominalKey: `d:${dayInZone("UTC", 1)}@09:00`, dueTime: "09:00", status: "pending" }, { nominalKey: `d:${dayInZone("UTC", 1)}@19:00`, dueTime: "19:00", status: "pending" }]);
+    } finally { await database.end(); }
+
+    // Adding a third time replaces only untouched repeats from today on; the done morning one stays.
+    const current = await getTask(owner.context, litter.id);
+    await parsed(await call(owner.context, { kind: "update-task", id: litter.id, version: current.version, draft: draft({ title: "Clean the litter box", dueTime: "09:00", repeat: { ...daily, times: ["09:00", "13:00", "19:00"] } }) }));
+    const edited = (await myDay(owner.context)).today.filter((task) => task.id === litter.id);
+    expect(edited.map((task) => [task.occurrence.dueTime, task.occurrence.status])).toEqual([["09:00", "completed"], ["13:00", "pending"], ["19:00", "pending"]]);
+    expect(edited[0]!.occurrence.id).toBe(morning.occurrence.id);
+
+    const view = taskResultSchema.parse(await (await call(owner.context, { kind: "calendar", from: dayInZone("UTC", 2), to: dayInZone("UTC", 3) })).json());
+    if (view.kind !== "calendar") { throw new Error("Calendar failed."); }
+    expect(view.planned.filter((repeat) => repeat.taskId === litter.id).map((repeat) => `${repeat.date} ${repeat.time}`)).toEqual(
+      [2, 3].flatMap((offset) => ["09:00", "13:00", "19:00"].map((time) => `${dayInZone("UTC", offset)} ${time}`)));
+  } finally { await owner.context.dispose(); await other.context.dispose(); }
+});
+
+test("the task editor adds a second time of day and My Day shows 1 of 2", async ({ page }) => {
+  const owner = await verifiedAccount();
+  await owner.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
+  await page.context().addCookies((await owner.context.storageState()).cookies);
+  try {
+    await page.goto("/"); await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    await page.getByRole("button", { name: "Add task", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("What needs doing?", { exact: true }).fill("Clean the litter box");
+    await dialog.getByRole("button", { name: "Change", exact: true }).click();
+    await choosePreference(page, "Repeat", "Daily");
+    await expect(dialog.getByText("Choose a time under When to add more times of day.")).toBeVisible();
+    await dialog.getByLabel("At", { exact: true }).fill("09:00");
+    await dialog.getByRole("button", { name: "+ Add a time", exact: true }).click();
+    await expect(dialog.getByLabel("Time 2", { exact: true })).toHaveValue("13:00");
+    await dialog.getByLabel("Time 2", { exact: true }).fill("19:00");
+    await page.screenshot({ path: test.info().outputPath("times-editor.png") });
+    await dialog.getByRole("button", { name: "Add task", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await page.getByRole("button", { name: "My Day", exact: true }).first().click();
+    await expect(page.getByRole("region", { name: /^Morning/ })).toContainText("09:00 · 1 of 2 today");
+    await expect(page.getByRole("region", { name: /^Evening/ })).toContainText("19:00 · 2 of 2 today");
+    await page.getByRole("region", { name: /^Morning/ }).getByRole("checkbox", { name: "Done: Clean the litter box", exact: true }).click();
+    await expect(page.getByRole("region", { name: /^Morning/ }).getByRole("checkbox", { name: "Done: Clean the litter box", exact: true })).toBeChecked();
+    await expect(page.getByRole("region", { name: /^Evening/ }).getByRole("checkbox", { name: "Done: Clean the litter box", exact: true })).not.toBeChecked();
+    await page.screenshot({ path: test.info().outputPath("times-my-day.png"), fullPage: true });
   } finally { await owner.context.dispose(); }
 });
