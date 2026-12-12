@@ -41,6 +41,13 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - Skip a single time without touching the rest.
 - A **Routines** page gathers every repeating task in one place: its rule, the next three dates, a row of little dots for how the last ten went (done, skipped or still waiting), when you last did it and how often in the past 30 days. Tick it off or tweak it right there.
 
+### 🍡 Little helpers
+- **Little steps** inside a task, such as a shopping list under "Groceries". Tick them off right from My Day or Tasks.
+- **Reminders:** up to three per task (at the time, a few minutes, an hour or a day before; all-day tasks from 9:00). Turn them on for each phone or browser in **Settings → Reminders**. The desktop app nudges you while it is open.
+- **Stickies:** quick coloured notes for thoughts that aren't tasks yet, and a **Make a task** button for when they are.
+- **Quick search:** press **Ctrl K** (or the search button on a phone) to find any task by name from anywhere.
+- **Your week:** what you finished this week and the points you earned, with a little bar for each day. Find it on My Day or in the sidebar.
+
 ### 📅 Calendar
 - A whole month of soft little day tiles, starting on your chosen first day of the week, with **Today** and arrows to wander.
 - Or switch to **Week** to see seven days side by side, each with everything on it, and step a week at a time.
@@ -62,7 +69,7 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - The desktop app keeps its session in your operating system's encrypted storage.
 
 ### 🌙 Still to come
-Calendars, desktop sticky notes, reminders and notifications, a tray icon, installing on your phone as an app, account export and deletion, and signed installers. The [roadmap](docs/roadmap.md) has the full plan.
+External calendars, desktop sticky windows, snoozing reminders, a tray icon, account export and deletion, and signed installers. The [roadmap](docs/roadmap.md) has the full plan.
 
 ## 🧁 Getting started
 
@@ -109,6 +116,9 @@ Mailpit catches every email locally and never sends to real inboxes. Links expir
 ### Signing in with Google (optional)
 Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env`, register `<BETTER_AUTH_URL>/api/auth/callback/google` as the redirect address with Google, and restart. The desktop app opens Google in your browser and brings you back safely. The details are in [Google sign-in](docs/google-sign-in.md).
 
+### Reminders on your phone (optional)
+Phones only accept reminders from a website with a secure **https** address, so Mochi has to be reachable at one (for example on a small server, or through a tunnel). Then open it on the phone, and on an iPhone add it to the Home Screen first (**Share → Add to Home Screen**) and open it from there. Turn reminders on in **Settings → Reminders** and press **Send a test**. On the computer that runs Mochi, `http://127.0.0.1:3000` works too. Mochi makes its own push keys the first time; set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` to use your own.
+
 ### The `.env` file
 `npm run setup` writes it for you with a random database password and secret. Keep it to yourself and never commit it.
 
@@ -123,6 +133,8 @@ Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env`, register `<BETTER_A
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Where email goes; Mailpit on `127.0.0.1:1025` by default |
 | `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | Optional real mail server login; non-local delivery requires TLS |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google sign-in |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional push keys and contact for reminders (made automatically when left out) |
+| `MOCHI_REMINDERS` | Set to `off` to keep a server process from sending reminders |
 
 ## 🧪 Checking everything works
 

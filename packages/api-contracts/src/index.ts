@@ -4,6 +4,7 @@ export * from "./preferences";
 export * from "./tasks";
 export * from "./calendar";
 export * from "./progress";
+export * from "./helpers";
 import type { TaskCommand, TaskResult } from "./tasks";
 
 export const healthResponseSchema = z.object({
@@ -44,6 +45,8 @@ export interface AccountClient {
   startGoogleSignIn?: () => Promise<void>;
   submitCode?: (code: string) => Promise<void>;
   onAccountChange?: (callback: () => void) => () => void;
+  // The desktop app shows reminders itself while it runs; this shows a sample one.
+  testDesktopNotification?: () => Promise<void>;
 }
 
 export async function checkServer(apiBaseUrl: string, signal?: AbortSignal): Promise<HealthResponse> {

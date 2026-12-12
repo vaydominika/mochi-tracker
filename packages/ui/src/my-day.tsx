@@ -5,6 +5,8 @@ import { FoundationScreen } from "./foundation-screen";
 import { Button } from "./components/button";
 import { Mochi, type MochiMood } from "./mascot";
 import { repeatLabel } from "./repeat";
+import { TaskSteps } from "./task-steps";
+import { usePlaces } from "./places";
 
 type Part = "morning" | "afternoon" | "evening" | "anytime";
 const parts: { part: Part; label: string }[] = [{ part: "morning", label: "Morning" }, { part: "afternoon", label: "Afternoon" }, { part: "evening", label: "Evening" }, { part: "anytime", label: "Any time today" }];
@@ -96,6 +98,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
   const [now, setNow] = useState(() => new Date());
   // On a phone, My Day shows one part at a time (design board 3).
   const [phoneTab, setPhoneTab] = useState<"today" | "week" | "waiting">("today");
+  const places = usePlaces();
   const active = useRef(false);
   const todayHeading = useRef<HTMLHeadingElement>(null);
   const prefix = useId();
@@ -152,6 +155,13 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
     setUndo(completed ? result.task : null); setCheer(completed);
     // Replace the row in place so keyboard focus stays on its checkbox.
     replace(result.task);
+  }
+  async function tickStep(task: TaskRecord, stepId: string, done: boolean) {
+    const result = await perform({ kind: "tick-step", id: task.id, stepId, done });
+    if (result?.kind !== "task") { return; }
+    // Steps belong to the task, so every row of it shows the same ticks.
+    const swap = (rows: TaskRecord[]) => rows.map((row) => row.id === task.id ? { ...row, steps: result.task.steps } : row);
+    setDay((current) => current && { ...current, today: swap(current.today), overdue: swap(current.overdue), flexible: swap(current.flexible) });
   }
   async function skip(task: TaskRecord) {
     const result = await perform({ kind: "skip-task", id: task.id, occurrenceId: task.occurrence.id });
@@ -223,7 +233,10 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
         <div>
           <p className="day-date">{weekday}, <time dateTime={dateNow}>{formatPreferenceDate(now, preferences)}</time></p>
           <h1>{greeting(hour)}, {firstName(user.name)}</h1>
-          {day?.progress.showLevel && <LevelChip progress={day.progress} />}
+          <div className="my-day-chips">
+            {day?.progress.showLevel && <LevelChip progress={day.progress} />}
+            {places && <button type="button" className="week-chip" onClick={places.onWeek}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20V12M10 20V7M15 20v-6M20 20V4" /></svg>Your week</button>}
+          </div>
         </div>
         {day && <div className="my-day-mochi"><p className="mochi-bubble">{bubble}</p><Mochi mood={mood} size={72} /></div>}
       </div>
@@ -265,7 +278,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
                 const detail = isDone && task.occurrence.completedAt ? `Done at ${formatPreferenceTime(new Date(task.occurrence.completedAt), preferences)}` : [time, slot, task.priority === "high" ? "Important" : null].filter(Boolean).join(" · ");
                 return <li key={task.occurrence.id} className={`day-row${isDone ? " is-done" : ""}`}>
                   <Check task={task} busy={busy} onToggle={(row, completed) => { void complete(row, completed); }} />
-                  <div className="day-row-content"><strong>{task.title}</strong>{detail && <span>{detail}</span>}</div>
+                  <div className="day-row-content"><strong>{task.title}</strong>{detail && <span>{detail}</span>}<TaskSteps task={task} busy={busy} onTick={(row, stepId, done) => { void tickStep(row, stepId, done); }} /></div>
                   <RepeatMark task={task} />
                   {task.category && <span className={`category-chip category-${task.category.color}`}>{task.category.name}</span>}
                 </li>;

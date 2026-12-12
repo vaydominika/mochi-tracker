@@ -18,19 +18,21 @@ export function parseAccountCommand(input: unknown): DesktopAccountCommand {
         "update-task": ["kind", "id", "version", "draft"], "archive-task": ["kind", "id", "version", "archived"], "complete-task": ["kind", "id", "occurrenceId", "completed"], "skip-task": ["kind", "id", "occurrenceId"],
         "delete-task": ["kind", "id", "version"], "list-categories": ["kind"], "my-day": ["kind"], "reschedule-task": ["kind", "id", "version", "dueDate"], "create-category": ["kind", "commandId", "draft"], "update-category": ["kind", "id", "version", "draft"],
         "calendar": ["kind", "from", "to"], "create-event": ["kind", "commandId", "draft"], "update-event": ["kind", "id", "version", "draft"], "delete-event": ["kind", "id", "version"], "skip-event": ["kind", "id", "version", "occurrence"], "update-event-occurrence": ["kind", "id", "version", "occurrence", "draft"], "list-routines": ["kind"],
+        "tick-step": ["kind", "id", "stepId", "done"], "list-stickies": ["kind"], "create-sticky": ["kind", "commandId", "draft"], "update-sticky": ["kind", "id", "version", "draft"], "delete-sticky": ["kind", "id", "version"],
+        "my-week": ["kind", "weeksAgo"],
       };
       const allowed = typeof input.kind === "string" ? fields[input.kind] : undefined;
       if (!allowed || Object.keys(input).some((key) => !allowed.includes(key))) { break; }
       for (const key of ["draft", "query"]) {
         const nested = input[key];
         if (nested !== undefined) {
-          const keys = key === "query" ? ["search", "archived", "category", "priority", "schedule", "status", "sort", "page"] : String(input.kind).endsWith("category") ? ["name", "color", "icon"] : String(input.kind).includes("event") ? ["title", "notes", "allDay", "startDate", "endDate", "startTime", "endTime", "timezone", "repeat"] : ["title", "notes", "priority", "categoryId", "dueDate", "dueTime", "timezone", "repeat"];
+          const keys = key === "query" ? ["search", "archived", "category", "priority", "schedule", "status", "sort", "page"] : String(input.kind).endsWith("category") ? ["name", "color", "icon"] : String(input.kind).endsWith("sticky") ? ["text", "color"] : String(input.kind).includes("event") ? ["title", "notes", "allDay", "startDate", "endDate", "startTime", "endTime", "timezone", "repeat"] : ["title", "notes", "priority", "categoryId", "dueDate", "dueTime", "timezone", "repeat", "steps", "reminders"];
           if (!nested || typeof nested !== "object" || Array.isArray(nested) || Object.keys(nested).some((field) => !keys.includes(field))) { throw new Error("Invalid task request."); }
         }
       }
       return { action: "tasks", command: command as Extract<DesktopAccountCommand, { action: "tasks" }>["command"] };
     }
-    case "get": case "get-settings": case "start-google-sign-in": case "sign-out":
+    case "get": case "get-settings": case "start-google-sign-in": case "sign-out": case "test-notification":
       if (exact()) { return { action: record.action }; } break;
     case "save-settings": {
       const preferences = record.preferences;

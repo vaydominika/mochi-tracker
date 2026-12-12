@@ -8,6 +8,7 @@ import { TaskEditor } from "./task-editor";
 import { CategoryEditor } from "./category-editor";
 import { Mochi } from "./mascot";
 import { repeatLabel } from "./repeat";
+import { TaskSteps } from "./task-steps";
 
 type TaskUndo = { kind: "archive" | "complete" | "skip"; task: TaskRecord };
 type TaskDialog = { kind: "edit"; task: TaskRecord | null; commandId: string } | { kind: "delete"; task: TaskRecord } | { kind: "categories" };
@@ -116,6 +117,11 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
     else { refresh(); }
   }
 
+  // Ticking a step changes only that step, so the row keeps its place and focus.
+  async function tickStep(task: TaskRecord, stepId: string, done: boolean) {
+    const result = await perform({ kind: "tick-step", id: task.id, stepId, done });
+    if (result?.kind === "task") { setData((current) => current && { ...current, tasks: current.tasks.map((row) => row.id === task.id ? { ...row, steps: result.task.steps } : row) }); }
+  }
   async function skip(task: TaskRecord) {
     const result = await perform({ kind: "skip-task", id: task.id, occurrenceId: task.occurrence.id });
     if (result?.kind !== "task") { return; }
@@ -161,6 +167,7 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
             {!query.archived && <button role="checkbox" aria-checked={done} className={`task-check${late ? " is-late" : ""}`} aria-disabled={busy} onClick={() => { if (!busy) { void complete(task, !done); } }} aria-label={`Done: ${task.title}`}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12.5l4 4 8-9" /></svg></button>}
             <div className="task-row-content"><button className="task-title" onClick={(event) => { open({ kind: "edit", task, commandId: crypto.randomUUID() }, event); }} aria-label={`Edit task ${task.title}`}>{task.title}</button>
               <p className={`task-due${late ? " is-late" : ""}`}>{rowMeta(task, preferences, late)}</p>
+              <TaskSteps task={task} busy={busy} onTick={(row, stepId, done) => { void tickStep(row, stepId, done); }} />
             </div>
             {task.category && <span className={`category-chip category-${task.category.color}`}>{task.category.name}</span>}
             <DropdownMenu.Root modal={false}>

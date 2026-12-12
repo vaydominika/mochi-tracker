@@ -10,9 +10,10 @@ import { Brand } from "./brand";
 import { Mochi } from "./mascot";
 import { PersonalSpace, PreferencesPanel } from "./personal-space";
 import { LookPanel } from "./look-panel";
+import { RemindersPanel } from "./reminders-panel";
 import { applyLook, restoreLook } from "./look";
 
-type Mode = "sign-in" | "sign-up" | "forgot" | "reset" | "verify" | "account" | "home" | "tasks" | "calendar" | "routines";
+type Mode = "sign-in" | "sign-up" | "forgot" | "reset" | "verify" | "account" | "home" | "tasks" | "calendar" | "routines" | "stickies" | "week";
 
 function Field({ label, ...props }: ComponentProps<"input"> & { label: string }) {
   const id = useId();
@@ -100,13 +101,13 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
     await client.signOut(); applyLook(null); accountRequest.current++; accountIdentity.current = null; setUser(null); navigate("sign-in");
   }
 
-  if (!loading && user && (mode === "home" || mode === "tasks" || mode === "calendar" || mode === "routines")) {
-    return <PersonalSpace key={user.id} client={client} user={user} view={mode} apiBaseUrl={apiBaseUrl} onSettings={() => { navigate("account"); }} onHome={() => { navigate("home"); }} onTasks={() => { navigate("tasks"); }} onCalendar={() => { navigate("calendar"); }} onRoutines={() => { navigate("routines"); }} />;
+  if (!loading && user && (mode === "home" || mode === "tasks" || mode === "calendar" || mode === "routines" || mode === "stickies" || mode === "week")) {
+    return <PersonalSpace key={user.id} client={client} user={user} view={mode} apiBaseUrl={apiBaseUrl} onSettings={() => { navigate("account"); }} onHome={() => { navigate("home"); }} onTasks={() => { navigate("tasks"); }} onCalendar={() => { navigate("calendar"); }} onRoutines={() => { navigate("routines"); }} onStickies={() => { navigate("stickies"); }} onWeek={() => { navigate("week"); }} />;
   }
 
   const headings: Record<Mode, string> = {
     "sign-in": "Welcome back.", "sign-up": "Make yourself at home.", forgot: "A fresh start.",
-    reset: "Choose a new password.", verify: "Confirm your email.", account: "Settings", home: "My Day", tasks: "Tasks", calendar: "Calendar", routines: "Routines",
+    reset: "Choose a new password.", verify: "Confirm your email.", account: "Settings", home: "My Day", tasks: "Tasks", calendar: "Calendar", routines: "Routines", stickies: "Stickies", week: "My week",
   };
 
   const status = <>
@@ -128,7 +129,7 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
               {mode === "account" && user && <>
                 <p className="account-intro account-email">Signed in as {user.email}</p>
                 <Tabs.Root defaultValue="account" className="settings-tabs">
-                  <Tabs.List aria-label="Settings"><Tabs.Trigger value="account">Account</Tabs.Trigger><Tabs.Trigger value="preferences">Preferences</Tabs.Trigger><Tabs.Trigger value="appearance">Appearance</Tabs.Trigger></Tabs.List>
+                  <Tabs.List aria-label="Settings"><Tabs.Trigger value="account">Account</Tabs.Trigger><Tabs.Trigger value="preferences">Preferences</Tabs.Trigger><Tabs.Trigger value="appearance">Appearance</Tabs.Trigger><Tabs.Trigger value="reminders">Reminders</Tabs.Trigger></Tabs.List>
                   <Tabs.Content value="account">
                 <Tabs.Root defaultValue="profile" className="account-tabs">
                   <Tabs.List aria-label="Account settings"><Tabs.Trigger value="profile">Profile</Tabs.Trigger><Tabs.Trigger value="email">Email</Tabs.Trigger><Tabs.Trigger value="password">Password</Tabs.Trigger></Tabs.List>
@@ -145,6 +146,7 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
                   </Tabs.Content>
                   <Tabs.Content value="preferences"><PreferencesPanel key={user.id} client={client} onHome={() => { navigate("home"); }} /></Tabs.Content>
                   <Tabs.Content value="appearance"><LookPanel key={user.id} client={client} /></Tabs.Content>
+                  <Tabs.Content value="reminders"><RemindersPanel key={user.id} client={client} /></Tabs.Content>
                 </Tabs.Root>
                 <div className="account-links"><button onClick={() => { navigate("home"); }}>Back to My Day</button><button disabled={busy} onClick={() => { void run(signOut); }}>Sign out</button></div>
               </>}

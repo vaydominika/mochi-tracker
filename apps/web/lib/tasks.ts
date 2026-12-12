@@ -6,15 +6,17 @@ import { pointsForPriority, type Progress, calendarEventLimit, eventChangeLimit,
 import { taskDue } from "./task-due";
 import { compareSoonest } from "./task-order";
 import { plannedSlots, slotDueAt, slotsBetween, type RepeatPlan } from "./recurrence";
+import { executeHelperCommand, isHelperCommand } from "./helpers";
+import { sendTestPush } from "./push-test";
 import { compareEvents, eventColumns, eventInstances, eventSelect, eventsBetween, isOccurrence, publicEvent, sameEventSchedule } from "./calendar";
 
-export class TaskProblem extends Error {
-  constructor(public readonly status: number, public readonly code: string, message: string) { super(message); }
-}
+import { TaskProblem } from "./task-problem";
+export { TaskProblem };
 const categorySelect = { id: true, name: true, color: true, icon: true, version: true } as const;
 const ruleFields = { repeatFrequency: true, repeatInterval: true, repeatWeekdays: true, repeatFlexible: true, repeatStart: true, repeatUntil: true,
   repeatTime: true, repeatTimes: true, repeatTimezone: true, repeatWeekStart: true, repeatMissed: true, repeatThrough: true } as const;
-const taskFields = { id: true, title: true, notes: true, priority: true, version: true, archivedAt: true, createdAt: true, category: { select: categorySelect }, ...ruleFields } as const;
+const stepFields = { select: { id: true, title: true, done: true } as const, orderBy: [{ position: "asc" as const }, { id: "asc" as const }] };
+const taskFields = { id: true, title: true, notes: true, priority: true, version: true, archivedAt: true, createdAt: true, reminders: true, category: { select: categorySelect }, steps: stepFields, ...ruleFields } as const;
 const occurrenceFields = { id: true, nominalKey: true, windowStart: true, dueDate: true, dueTime: true, timezone: true, dueAt: true, status: true, completedAt: true } as const;
 // Enough occurrences to choose the one a task shows: the one-off, every pending
 // repeat (oldest first) and anything open from shortly before today onwards.
@@ -40,6 +42,7 @@ function publicTask(task: TaskFields, occurrence: Occurrence): TaskRecord {
     archivedAt: task.archivedAt?.toISOString() ?? null, createdAt: task.createdAt.toISOString(),
     repeat: task.repeatFrequency ? { frequency: task.repeatFrequency as RepeatFrequency, interval: task.repeatInterval, weekdays: task.repeatWeekdays, flexible: task.repeatFlexible,
       until: dateOnly(task.repeatUntil), missed: task.repeatMissed as "keep" | "skip", times: task.repeatTimes, start: dateOnly(task.repeatStart)! } : null,
+    steps: task.steps, reminders: task.reminders,
     occurrence: { id: occurrence.id, windowStart: dateOnly(occurrence.windowStart), dueDate: dateOnly(occurrence.dueDate), dueTime: occurrence.dueTime, timezone: occurrence.timezone,
       dueAt: occurrence.dueAt?.toISOString() ?? null, status: occurrence.status as TaskRecord["occurrence"]["status"], completedAt: occurrence.completedAt?.toISOString() ?? null },
   };
@@ -124,13 +127,30 @@ async function generateAllRepeats(tx: Tx, userId: string, locked: boolean) {
   if (!locked) { await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`; }
   for (const task of await tx.task.findMany({ where, select: { id: true, ...ruleFields }, take: 5000 })) { await generateRepeats(tx, userId, task); }
 }
+/** Makes the repeats a reminder may need, as reading the tasks would. */
+export async function refreshRepeats(userId: string): Promise<void> {
+  await getDatabase().$transaction(async (tx) => { await generateAllRepeats(tx, userId, false); }, { timeout: 10000 });
+}
+// Replaces a task's checklist with the saved one, keeping the ids of steps it still has.
+async function saveSteps(tx: Tx, userId: string, taskId: string, draft: TaskDraft) {
+  if (!draft.steps) { return; }
+  const existing = new Set((await tx.taskStep.findMany({ where: { taskId, userId }, select: { id: true } })).map((step) => step.id));
+  const kept = draft.steps.flatMap((step) => step.id && existing.has(step.id) ? [step.id] : []);
+  await tx.taskStep.deleteMany({ where: { taskId, userId, id: { notIn: kept } } });
+  for (const [position, step] of draft.steps.entries()) {
+    if (step.id && existing.has(step.id)) { await tx.taskStep.update({ where: { id: step.id }, data: { title: step.title, done: step.done, position } }); }
+    else { await tx.taskStep.create({ data: { userId, taskId, title: step.title, done: step.done, position } }); }
+  }
+}
 function missing(): never { throw new TaskProblem(404, "NOT_FOUND", "This item is unavailable."); }
 function stale(): never { throw new TaskProblem(409, "STALE", "Another change was saved. Reload this item before trying again."); }
 
 export async function executeTaskCommand(userId: string, command: TaskCommand): Promise<TaskResult> {
+  // A test reminder talks to the browser's push service, so it runs outside the transaction.
+  if (command.kind === "test-push") { return sendTestPush(userId, command.endpoint); }
   const result = await getDatabase().$transaction(async (tx) => {
     // Serialize owner mutations, including receipt claims, limits and stale checks.
-    const reading = command.kind.startsWith("list-") || command.kind === "get-task" || command.kind === "my-day" || command.kind === "calendar" || command.kind === "list-routines";
+    const reading = command.kind.startsWith("list-") || command.kind === "get-task" || command.kind === "my-day" || command.kind === "calendar" || command.kind === "list-routines" || command.kind === "my-week" || command.kind === "push-status";
     if (!reading) { await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`; }
     const findTask = async (id: string): Promise<SelectedTask> => {
       const task = await tx.task.findFirst({ where: { id, userId }, select: taskSelect() });
@@ -147,6 +167,7 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       const settings = await tx.userSettings.findUnique({ where: { userId }, select: { points: true, showLevel: true } });
       return settings ?? undefined;
     };
+    if (isHelperCommand(command)) { return executeHelperCommand(tx, userId, command); }
     if (command.kind === "list-categories") {
       return { kind: "categories", categories: await tx.category.findMany({ where: { userId }, select: categorySelect, orderBy: [{ name: "asc" }, { id: "asc" }], take: 200 }) };
     }
@@ -392,12 +413,15 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
         catch { throw new TaskProblem(400, "INVALID_TIME", "This local time is missing or repeated because the clocks change. Choose another time."); }
       }
       const columns = ruleColumns(draft, draft.repeat ? (await userToday()).weekStart : 1);
-      const data = { title: draft.title, notes: draft.notes, priority: draft.priority, priorityRank: draft.priority === "high" ? 2 : draft.priority === "low" ? 0 : 1, categoryId: draft.categoryId };
+      // Reminders need a day; a task that loses its date keeps none.
+      const reminders = draft.dueDate ? draft.reminders : [];
+      const data = { title: draft.title, notes: draft.notes, priority: draft.priority, priorityRank: draft.priority === "high" ? 2 : draft.priority === "low" ? 0 : 1, categoryId: draft.categoryId, ...(reminders ? { reminders } : {}) };
       const ended = () => new TaskProblem(422, "REPEAT_ENDED", "This repeat ends before today. Choose a later end date.");
       if (command.kind === "create-task") {
         const task = await tx.task.create({ data: { userId, ...data, ...columns, ...(due ? { occurrences: { create: due } } : {}) }, select: { id: true, ...ruleFields } });
         await generateRepeats(tx, userId, task);
         if (!await tx.taskOccurrence.count({ where: { taskId: task.id } })) { throw ended(); }
+        await saveSteps(tx, userId, task.id, draft);
         const digest = createHash("sha256").update(JSON.stringify({ kind: command.kind, draft })).digest("hex");
         await tx.taskCommandReceipt.create({ data: { userId, commandId: command.commandId, kind: command.kind, digest, resourceId: task.id } });
         return { kind: "task", task: await getTask(task.id) };
@@ -405,6 +429,7 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       const current = await findTask(command.id);
       if (current.version !== command.version) { stale(); }
       const where = { id: command.id, userId, version: command.version };
+      await saveSteps(tx, userId, command.id, draft);
       if (!columns.repeatFrequency) {
         await tx.task.update({ where, data: { ...data, ...columns, version: { increment: 1 } } });
         // Repeats not yet done are dropped when a task stops repeating; done and skipped ones stay as history.
@@ -426,6 +451,12 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       return { kind: "task", task: await getTask(command.id) };
     }
     const current = await findTask(command.id);
+    if (command.kind === "tick-step") {
+      const step = await tx.taskStep.findFirst({ where: { id: command.stepId, taskId: command.id, userId }, select: { done: true } });
+      if (!step) { missing(); }
+      if (step.done !== command.done) { await tx.taskStep.update({ where: { id: command.stepId }, data: { done: command.done } }); }
+      return { kind: "task", task: await getTask(command.id) };
+    }
     if (command.kind === "complete-task" || command.kind === "skip-task") {
       let occurrence: Occurrence | null;
       if (command.occurrenceId) { occurrence = await tx.taskOccurrence.findFirst({ where: { id: command.occurrenceId, taskId: command.id, userId }, select: occurrenceFields }); }

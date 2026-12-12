@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatPreferenceDate, formatPreferenceTime, preferencesSchema, suggestedPreferences, type AccountClient, type AccountSettings, type AccountUser, type Preferences } from "@mochi/api-contracts";
 import { Brand } from "./brand";
 import { Mochi } from "./mascot";
@@ -12,6 +12,9 @@ import { RoutinesScreen } from "./routines-screen";
 import { TasksScreen } from "./tasks-screen";
 import { MyDayScreen } from "./my-day";
 import { applyLook } from "./look";
+import { PlacesContext } from "./places";
+import { StickiesScreen } from "./stickies-screen";
+import { WeekScreen } from "./week-screen";
 
 type SettingsState = { status: "loading" } | { status: "error" } | { status: "ready"; settings: AccountSettings | null };
 
@@ -110,17 +113,25 @@ export function PreferencesPanel({ client, onHome }: { client: AccountClient; on
     : <SettingsFeedback retry={retry} failed={state.status === "error"} />;
 }
 
-export function PersonalSpace({ client, user, view, apiBaseUrl, onSettings, onHome, onTasks, onCalendar, onRoutines }: {
+export type SpaceView = "home" | "tasks" | "calendar" | "routines" | "stickies" | "week";
+export function PersonalSpace({ client, user, view, apiBaseUrl, onSettings, onHome, onTasks, onCalendar, onRoutines, onStickies, onWeek }: {
   client: AccountClient; user: AccountUser; apiBaseUrl: string;
-  view: "home" | "tasks" | "calendar" | "routines"; onSettings: () => void; onHome: () => void; onTasks: () => void; onCalendar: () => void; onRoutines: () => void;
+  view: SpaceView; onSettings: () => void; onHome: () => void; onTasks: () => void; onCalendar: () => void; onRoutines: () => void; onStickies: () => void; onWeek: () => void;
 }) {
   const { state, save, retry } = useSettings(client);
+  // Bumped when quick search changes a task, so the open screen loads afresh.
+  const [freshness, setFreshness] = useState(0);
 
   if (state.status === "ready" && state.settings) {
     const places = { onSettings, onHome, onTasks, onCalendar, onRoutines };
-    if (view === "routines") { return <RoutinesScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} {...places} />; }
-    if (view === "calendar") { return <CalendarScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} {...places} />; }
-    return view === "tasks" ? <TasksScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} {...places} /> : <MyDayScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} {...places} />;
+    const props = { client, user, preferences: state.settings, apiBaseUrl, ...places };
+    const screen = view === "routines" ? <RoutinesScreen {...props} />
+      : view === "calendar" ? <CalendarScreen {...props} />
+      : view === "tasks" ? <TasksScreen {...props} />
+      : view === "stickies" ? <StickiesScreen {...props} />
+      : view === "week" ? <WeekScreen {...props} />
+      : <MyDayScreen {...props} />;
+    return <PlacesContext.Provider value={{ client, preferences: state.settings, onStickies, onWeek, onTasksChanged: () => { setFreshness((value) => value + 1); } }}><Fragment key={freshness}>{screen}</Fragment></PlacesContext.Provider>;
   }
 
   let content: ReactNode;

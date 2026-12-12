@@ -33,4 +33,5 @@ export const desktopAccountClient: AccountClient = {
   requestReset: async (email) => { await command({ action: "request-reset", email }); },
   resetPassword: browserOnly, verifyEmail: browserOnly,
   onAccountChange: (callback) => window.mochi.onAccountChange(callback),
+  testDesktopNotification: async () => { await command({ action: "test-notification" }); },
 };

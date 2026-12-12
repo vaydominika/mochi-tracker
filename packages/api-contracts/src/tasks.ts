@@ -2,6 +2,7 @@ import { z } from "zod";
 import { canonicalTimezone } from "./preferences";
 import { progressSchema } from "./progress";
 import { calendarDateSchema, eventDraftSchema, eventOccurrenceSchema, eventSchema, plannedRepeatSchema, calendarEventLimit } from "./calendar";
+import { desktopReminderSchema, pushSubscriptionSchema, reminderChoices, reminderLimit, stepDraftSchema, stepLimit, stepSchema, stickyDraftSchema, stickyLimit, stickySchema, weekSchema } from "./helpers";
 
 export const categoryColors = ["matcha", "sakura", "taro", "sesame"] as const;
 export const categoryIcons = ["home", "paw", "heart", "book", "work", "leaf"] as const;
@@ -26,12 +27,22 @@ export const taskDraftSchema = z.object({
   timezone: z.string().max(100).refine((value) => canonicalTimezone(value) !== null).nullable(),
   // Older clients send no repeat, which means a one-off task.
   repeat: repeatRuleSchema.nullable().default(null),
+  // Left out, a save keeps the task's steps and reminders as they are.
+  steps: z.array(stepDraftSchema).max(stepLimit).optional(),
+  reminders: z.array(z.number().int().refine((minutes) => (reminderChoices as readonly number[]).includes(minutes))).max(reminderLimit).optional(),
 }).strict().superRefine((value, context) => {
   if ((!value.dueDate && (value.dueTime || value.timezone)) || (value.dueDate && !value.timezone)) {
     context.addIssue({ code: "custom", message: "A due date needs a timezone; a due time needs a date." });
   }
   if (value.dueDate && (value.dueDate < "1900-01-01" || value.dueDate > "2100-12-31")) {
     context.addIssue({ code: "custom", message: "Choose a due date between 1900 and 2100." });
+  }
+  if (value.reminders?.length) {
+    if (!value.dueDate) { context.addIssue({ code: "custom", message: "Give the task a day so Mochi knows when to remind you." }); }
+    if (value.reminders.some((minutes, index) => index > 0 && minutes <= value.reminders![index - 1]!)) { context.addIssue({ code: "custom", message: "List each reminder once, soonest first." }); }
+  }
+  if (value.steps && new Set(value.steps.flatMap((step) => step.id ? [step.id] : [])).size !== value.steps.filter((step) => step.id).length) {
+    context.addIssue({ code: "custom", message: "Each step can be listed once." });
   }
   const repeat = value.repeat;
   if (repeat) {
@@ -61,6 +72,7 @@ export const taskSchema = z.object({
   category: categorySchema.nullable(), version: z.number().int().positive(), archivedAt: z.iso.datetime().nullable(), createdAt: z.iso.datetime(),
   // The rule plus its start date; null for a one-off task.
   repeat: repeatRuleSchema.extend({ start: z.iso.date() }).nullable(),
+  steps: z.array(stepSchema).max(stepLimit), reminders: z.array(z.number().int()).max(reminderLimit),
   // A repeating task shows one occurrence: the oldest still waiting, else the
   // one for today or this period, else the next one coming up.
   occurrence: z.object({ id: z.uuid(), windowStart: z.iso.date().nullable(), dueDate: z.iso.date().nullable(), dueTime: z.string().nullable(), timezone: z.string().nullable(), dueAt: z.iso.datetime().nullable(), status: z.enum(occurrenceStatuses), completedAt: z.iso.datetime().nullable() }).strict(),
@@ -118,6 +130,21 @@ export const taskCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("update-event-occurrence"), ...identity, occurrence: eventOccurrenceSchema, draft: eventDraftSchema }).strict(),
   // Every active repeating task, with its next dates and recent history.
   z.object({ kind: z.literal("list-routines") }).strict(),
+  // Ticks one step of a task's little checklist; idempotent by target state, like completion.
+  z.object({ kind: z.literal("tick-step"), id: z.uuid(), stepId: z.uuid(), done: z.boolean() }).strict(),
+  z.object({ kind: z.literal("list-stickies") }).strict(),
+  z.object({ kind: z.literal("create-sticky"), commandId: z.uuid(), draft: stickyDraftSchema }).strict(),
+  z.object({ kind: z.literal("update-sticky"), ...identity, draft: stickyDraftSchema }).strict(),
+  z.object({ kind: z.literal("delete-sticky"), ...identity }).strict(),
+  // The weekly look back, this week (0) or up to a year ago, in the saved timezone.
+  z.object({ kind: z.literal("my-week"), weeksAgo: z.number().int().min(0).max(52) }).strict(),
+  // Push reminders: the server's public key, and this device's subscription.
+  z.object({ kind: z.literal("push-status"), endpoint: z.url().max(2048).nullable() }).strict(),
+  z.object({ kind: z.literal("subscribe-push"), subscription: pushSubscriptionSchema, label: z.string().trim().max(80) }).strict(),
+  z.object({ kind: z.literal("unsubscribe-push"), endpoint: z.url().max(2048) }).strict(),
+  z.object({ kind: z.literal("test-push"), endpoint: z.url().max(2048) }).strict(),
+  // The desktop app asks for reminders that are due and that it has not shown yet.
+  z.object({ kind: z.literal("desktop-reminders"), deviceId: z.uuid() }).strict(),
 ]);
 export type TaskCommand = z.infer<typeof taskCommandSchema>;
 export const taskResultSchema = z.discriminatedUnion("kind", [
@@ -137,10 +164,17 @@ export const taskResultSchema = z.discriminatedUnion("kind", [
     tasks: z.array(taskSchema).max(2000), planned: z.array(plannedRepeatSchema).max(5000) }).strict(),
   z.object({ kind: z.literal("event"), event: eventSchema }).strict(),
   z.object({ kind: z.literal("routines"), date: z.iso.date(), routines: z.array(routineSchema).max(routineLimit) }).strict(),
+  z.object({ kind: z.literal("stickies"), stickies: z.array(stickySchema).max(stickyLimit) }).strict(),
+  z.object({ kind: z.literal("sticky"), sticky: stickySchema }).strict(),
+  z.object({ kind: z.literal("week"), week: weekSchema }).strict(),
+  // publicKey is null when this server cannot send push reminders.
+  z.object({ kind: z.literal("push"), publicKey: z.string().nullable(), subscribed: z.boolean(), devices: z.number().int().nonnegative() }).strict(),
+  z.object({ kind: z.literal("reminders"), reminders: z.array(desktopReminderSchema).max(50) }).strict(),
 ]);
 export type TaskResult = z.infer<typeof taskResultSchema>;
 export type MyDay = Extract<TaskResult, { kind: "my-day" }>;
 export type CalendarView = Extract<TaskResult, { kind: "calendar" }>;
+export type PushStatus = Extract<TaskResult, { kind: "push" }>;
 export class TaskActionError extends Error {
   constructor(message: string, public readonly code: string) { super(message); }
 }

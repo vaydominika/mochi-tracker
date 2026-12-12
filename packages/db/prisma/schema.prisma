@@ -23,6 +23,8 @@ model User {
   categories    Category[]
   taskCommands  TaskCommandReceipt[]
   events        CalendarEvent[]
+  stickies      Sticky[]
+  pushDevices   PushDevice[]
 }
 
 model Category {
@@ -65,9 +67,12 @@ model Task {
   repeatWeekStart Int @default(1)
   repeatMissed    String @default("keep")
   repeatThrough   DateTime? @db.Date
+  // Reminders: minutes before each occurrence is due (09:00 for all-day ones).
+  reminders   Int[] @default([])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   occurrences TaskOccurrence[]
+  steps       TaskStep[]
   @@unique([id, userId])
   @@index([userId, archivedAt, createdAt])
 }
@@ -87,9 +92,71 @@ model TaskOccurrence {
   completedAt DateTime?
   // Points this completion earned, so undoing it takes back exactly as many.
   points      Int @default(0)
+  reminderDeliveries ReminderDelivery[]
   @@unique([taskId, nominalKey])
   @@index([userId, dueDate])
   @@index([userId, status])
+}
+
+// One step of a task's little checklist (TSK-07), in its place in the list.
+model TaskStep {
+  id          String @id @default(uuid())
+  userId      String
+  taskId      String
+  task        Task @relation(fields: [taskId, userId], references: [id, userId], onDelete: Cascade)
+  title       String
+  done        Boolean @default(false)
+  position    Int
+  @@index([taskId, position])
+}
+
+// A sticky: a quick note for a thought that is not a task yet.
+model Sticky {
+  id          String @id @default(uuid())
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text        String
+  color       String
+  version     Int @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([userId, createdAt])
+}
+
+// A browser or installed phone app that receives push reminders.
+model PushDevice {
+  id          String @id @default(uuid())
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint    String @unique
+  p256dh      String
+  auth        String
+  label       String @default("")
+  createdAt   DateTime @default(now())
+  lastSentAt  DateTime?
+  @@index([userId])
+}
+
+// One reminder given once on one channel ("push:<device>" or "desktop:<device>"),
+// so retries and several server processes never nudge twice.
+model ReminderDelivery {
+  id            String @id @default(uuid())
+  userId        String
+  occurrenceId  String
+  occurrence    TaskOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  minutesBefore Int
+  channel       String
+  createdAt     DateTime @default(now())
+  @@unique([occurrenceId, minutesBefore, channel])
+  @@index([createdAt])
+}
+
+// The server's own push signing keys (VAPID), made once when none are configured.
+model PushKeys {
+  id          Int @id @default(1)
+  publicKey   String
+  privateKey  String
+  createdAt   DateTime @default(now())
 }
 
 // A local calendar event (CAL-02). startDate and lastDate are the first and

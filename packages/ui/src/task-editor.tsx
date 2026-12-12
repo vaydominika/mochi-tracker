@@ -1,6 +1,6 @@
 "use client";
 import { useId, useState } from "react";
-import { taskDraftSchema, type RepeatFrequency, type RepeatRule, type TaskCategory, type TaskDraft, type TaskRecord, type Preferences } from "@mochi/api-contracts";
+import { reminderLabel, reminderLimit, stepLimit, taskDraftSchema, type RepeatFrequency, type RepeatRule, type StepDraft, type TaskCategory, type TaskDraft, type TaskRecord, type Preferences } from "@mochi/api-contracts";
 import { Button } from "./components/button";
 import { PreferenceSelect, TimezonePicker } from "./components/preference-picker";
 import { ordinal, repeatLabel, weekdayLabel, weekdayShort, weekOrder } from "./repeat";
@@ -14,6 +14,10 @@ function addDays(date: string, days: number) { const value = new Date(`${date}T1
 // "This weekend" is the coming Saturday, or today when it already is the weekend.
 function weekendFrom(date: string) { const weekday = isoWeekday(date); return weekday >= 6 ? date : addDays(date, 6 - weekday); }
 const priorities: Array<[TaskDraft["priority"], string]> = [["low", "Whenever"], ["normal", "Normal"], ["high", "Important"]];
+// Reminder choices offered in the editor; an all-day task counts back from 09:00.
+const timedReminders = [0, 5, 15, 30, 60, 1440];
+const allDayReminders = [0, 1440];
+type EditorStep = StepDraft & { key: string };
 
 export function TaskEditor({ task, preferences, categories, busy, onSave, onCancel, onArchive, onDelete, onCreateCategory }: {
   task: TaskRecord | null; preferences: Preferences; categories: TaskCategory[]; busy: boolean; onSave: (draft: TaskDraft) => Promise<void>;
@@ -21,14 +25,27 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
 }) {
   const prefix = useId();
   const [draft, setDraft] = useState<TaskDraft>(() => {
-    if (!task) { return { title: "", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null }; }
-    const base = { title: task.title, notes: task.notes, priority: task.priority, categoryId: task.category?.id ?? null };
+    if (!task) { return { title: "", notes: "", priority: "normal", categoryId: null, dueDate: null, dueTime: null, timezone: null, repeat: null, reminders: [] }; }
+    const base = { title: task.title, notes: task.notes, priority: task.priority, categoryId: task.category?.id ?? null, reminders: task.reminders };
     if (!task.repeat) { return { ...base, dueDate: task.occurrence.dueDate, dueTime: task.occurrence.dueTime, timezone: task.occurrence.timezone, repeat: null }; }
     // A repeating task edits its rule: the start date, not the date of one repeat.
     const { start, ...repeat } = task.repeat;
     return { ...base, dueDate: start, dueTime: task.occurrence.dueTime, timezone: task.occurrence.timezone, repeat };
   });
   const [validation, setValidation] = useState("");
+  const [steps, setSteps] = useState<EditorStep[]>(() => (task?.steps ?? []).map((step) => ({ ...step, key: step.id })));
+  const [newStep, setNewStep] = useState("");
+  function addStep() {
+    const title = newStep.trim();
+    if (!title || steps.length >= stepLimit) { return; }
+    setSteps([...steps, { key: crypto.randomUUID(), title, done: false }]); setNewStep("");
+  }
+  const reminders = draft.reminders ?? [];
+  const reminderChoices = draft.dueTime ? timedReminders : allDayReminders;
+  function toggleReminder(minutes: number) {
+    const next = reminders.includes(minutes) ? reminders.filter((value) => value !== minutes) : [...reminders, minutes].sort((a, b) => a - b);
+    if (next.length <= reminderLimit) { setDraft({ ...draft, reminders: next }); }
+  }
   const [zones] = useState(() => [...new Set(["UTC", preferences.timezone, draft.timezone ?? preferences.timezone, ...Intl.supportedValuesOf("timeZone")])].sort());
   const repeat = draft.repeat;
   function setRepeat(next: RepeatRule | null) {
@@ -80,12 +97,17 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
   return <form className="task-editor" onSubmit={(event) => {
     event.preventDefault();
     if (repeat?.frequency === "weekly" && !repeat.flexible && repeat.weekdays.length === 0) { setValidation("Choose at least one day of the week."); setRepeatOpen(true); return; }
-    let ready = draft;
+    // Steps keep their ids; empty ones are dropped. Reminders follow the date and time.
+    const choices = draft.dueTime ? timedReminders : allDayReminders;
+    // A step still being typed is kept too, so nothing written is lost.
+    const allSteps = newStep.trim() && steps.length < stepLimit ? [...steps, { key: "new", title: newStep, done: false }] : steps;
+    let ready: TaskDraft = { ...draft, steps: allSteps.filter((step) => step.title.trim()).map(({ id, title, done }) => ({ ...(id ? { id } : {}), title: title.trim(), done })),
+      reminders: draft.dueDate ? reminders.filter((minutes) => choices.includes(minutes)) : [] };
     if (repeat && repeat.times.length > 1) {
       // Keep the times in order, earliest first; the first is the task's time.
       const times = [...repeat.times].sort();
       if (new Set(times).size !== times.length) { setValidation("Each time can be used once."); setRepeatOpen(true); return; }
-      ready = { ...draft, dueTime: times[0]!, repeat: { ...repeat, times } };
+      ready = { ...ready, dueTime: times[0]!, repeat: { ...repeat, times } };
     }
     const parsed = taskDraftSchema.safeParse(ready);
     if (!parsed.success) {
@@ -112,6 +134,14 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
         </div>}
         {picking && draft.dueDate && <div className="account-field"><label htmlFor={`${prefix}-zone`}>Task timezone</label><TimezonePicker id={`${prefix}-zone`} value={zone} timezones={zones} onChange={(timezone) => { setDraft({ ...draft, timezone }); }} disabled={busy} describedBy={`${prefix}-zone-help`} /><span id={`${prefix}-zone-help`} className="field-help">The saved date and time stay in this timezone.</span></div>}
       </fieldset>
+
+      {draft.dueDate && <fieldset className="editor-group">
+        <legend>Remind me</legend>
+        <div className="editor-chips">
+          {reminderChoices.map((minutes) => { const on = reminders.includes(minutes); return <button type="button" key={minutes} {...pressed(on)} disabled={!on && reminders.length >= reminderLimit} onClick={() => { toggleReminder(minutes); }}>{on && <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12l5 5 9-10" /></svg>}{reminderLabel(minutes, Boolean(draft.dueTime))}</button>; })}
+        </div>
+        <p className="field-help">{reminders.length ? "Mochi nudges every device with reminders turned on in Settings." : `Up to ${reminderLimit}. Turn reminders on for this device in Settings.`}</p>
+      </fieldset>}
 
       <div className="repeat-card">
         <div className="repeat-card-head">
@@ -166,6 +196,21 @@ export function TaskEditor({ task, preferences, categories, busy, onSave, onCanc
         <div className="editor-segments">
           {priorities.map(([value, label]) => <button type="button" key={value} aria-pressed={draft.priority === value} onClick={() => { setDraft({ ...draft, priority: value }); }}>{label}</button>)}
         </div>
+      </fieldset>
+
+      <fieldset className="editor-group editor-steps">
+        <legend>Little steps</legend>
+        {steps.length > 0 && <ul className="editor-step-list">{steps.map((step, index) => <li key={step.key}>
+          <input type="checkbox" id={`${prefix}-step-${step.key}`} checked={step.done} aria-label={`Done: ${step.title || `step ${index + 1}`}`} onChange={(event) => { setSteps(steps.map((row) => row.key === step.key ? { ...row, done: event.target.checked } : row)); }} />
+          <label className="sr-only" htmlFor={`${prefix}-step-title-${step.key}`}>Step {index + 1}</label>
+          <input id={`${prefix}-step-title-${step.key}`} className="editor-step-title" maxLength={200} value={step.title} onChange={(event) => { setSteps(steps.map((row) => row.key === step.key ? { ...row, title: event.target.value } : row)); }} />
+          <button type="button" className="repeat-time-remove" aria-label={`Remove step ${step.title}`} onClick={() => { setSteps(steps.filter((row) => row.key !== step.key)); }}>×</button>
+        </li>)}</ul>}
+        {steps.length < stepLimit && <div className="editor-step-new">
+          <label className="sr-only" htmlFor={`${prefix}-new-step`}>New step</label>
+          <input id={`${prefix}-new-step`} maxLength={200} placeholder={steps.length ? "Another step…" : "Add a step, like “oat milk”"} value={newStep} onChange={(event) => { setNewStep(event.target.value); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addStep(); } }} />
+          <button type="button" className="editor-chip editor-chip-new" disabled={!newStep.trim()} onClick={addStep}>+ Add step</button>
+        </div>}
       </fieldset>
 
       <div className="account-field"><label htmlFor={`${prefix}-notes`}>Notes</label><textarea id={`${prefix}-notes`} rows={3} maxLength={4000} value={draft.notes} onChange={(event) => { setDraft({ ...draft, notes: event.target.value }); }} /></div>
