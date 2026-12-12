@@ -17,13 +17,20 @@ function nextHour(): [string, string] {
   return [`${pad(hour)}:00`, `${pad(Math.min(hour + 1, 23))}:${hour === 23 ? "59" : "00"}`];
 }
 
+// Which repeats a save changes: the one that was opened, or the whole series.
+export type EventScope = "one" | "all";
+
 export function EventEditor({ event, date, preferences, busy, onSave, onCancel, onDelete }: {
-  event: CalendarEventRecord | null; date: string; preferences: Preferences; busy: boolean; onSave: (draft: EventDraft) => Promise<void>;
+  event: CalendarEventRecord | null; date: string; preferences: Preferences; busy: boolean; onSave: (draft: EventDraft, scope: EventScope) => Promise<void>;
   onCancel: () => void; onDelete?: (() => void) | undefined;
 }) {
   const prefix = useId();
-  const [draft, setDraft] = useState<EventDraft>(() => {
-    // A repeating event edits its rule and first repeat, not the one that was opened.
+  const single = Boolean(event?.repeat && event.occurrence);
+  const [scope, setScope] = useState<EventScope>(single ? "one" : "all");
+  function draftFor(chosen: EventScope): EventDraft {
+    // Just this one edits the repeat that was opened, as a plain event.
+    if (event && chosen === "one") { return { title: event.title, notes: event.notes, allDay: event.allDay, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, repeat: null }; }
+    // Every repeat edits the rule and first repeat, not the one that was opened.
     if (event?.repeat) {
       const { startDate, endDate, startTime, endTime, ...repeat } = event.repeat;
       return { title: event.title, notes: event.notes, allDay: event.allDay, startDate, endDate, startTime, endTime, timezone: event.timezone, repeat };
@@ -31,7 +38,9 @@ export function EventEditor({ event, date, preferences, busy, onSave, onCancel, 
     if (event) { return { title: event.title, notes: event.notes, allDay: event.allDay, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, repeat: null }; }
     const [startTime, endTime] = nextHour();
     return { title: "", notes: "", allDay: false, startDate: date, endDate: date, startTime, endTime, timezone: preferences.timezone, repeat: null };
-  });
+  }
+  const [draft, setDraft] = useState<EventDraft>(() => draftFor(scope));
+  function chooseScope(chosen: EventScope) { setScope(chosen); setDraft(draftFor(chosen)); setValidation(""); }
   const [lastTimes, setLastTimes] = useState<[string, string]>(() => [draft.startTime ?? nextHour()[0], draft.endTime ?? nextHour()[1]]);
   const [validation, setValidation] = useState("");
   function setAllDay(allDay: boolean) {
@@ -84,10 +93,15 @@ export function EventEditor({ event, date, preferences, busy, onSave, onCancel, 
       const custom = parsed.error.issues.find((issue) => issue.code === "custom");
       setValidation(custom?.message ?? "Give the event a name and check its dates and times."); return;
     }
-    setValidation(""); void onSave(parsed.data);
+    setValidation(""); void onSave(parsed.data, scope);
   }}>
     {validation && <p role="alert" className="account-error">{validation}</p>}
     <fieldset disabled={busy} className="task-fields">
+      {single && <div className="editor-segments event-scope" role="group" aria-label="Change">
+        <button type="button" aria-pressed={scope === "one"} onClick={() => { chooseScope("one"); }}>Just this one</button>
+        <button type="button" aria-pressed={scope === "all"} onClick={() => { chooseScope("all"); }}>Every repeat</button>
+      </div>}
+      {single && <p className="field-help event-scope-help">{scope === "one" ? `Changes only the one on ${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${event!.occurrence!.slice(0, 10)}T12:00:00Z`))}.` : "Changes the whole series, from its first day."}</p>}
       <div className="account-field editor-title"><label htmlFor={`${prefix}-title`}>What’s happening?</label><input id={`${prefix}-title`} required maxLength={200} value={draft.title} onChange={(change) => { setDraft({ ...draft, title: change.target.value }); }} autoComplete="off" /></div>
       <div className="repeat-toggle"><input id={`${prefix}-all-day`} type="checkbox" checked={draft.allDay} onChange={(change) => { setAllDay(change.target.checked); }} /><div><label htmlFor={`${prefix}-all-day`}>All day</label></div></div>
       <fieldset className="editor-group">
@@ -105,7 +119,7 @@ export function EventEditor({ event, date, preferences, busy, onSave, onCancel, 
         </div>
         {draft.timezone !== preferences.timezone && <p className="field-help">Times are in {draft.timezone}, where this event was planned.</p>}
       </fieldset>
-      <fieldset className="editor-group event-repeat">
+      {scope === "all" && <fieldset className="editor-group event-repeat">
         <legend>Repeats</legend>
         <div className="account-field"><label htmlFor={`${prefix}-repeat`}>Repeat</label><PreferenceSelect id={`${prefix}-repeat`} value={repeat?.frequency ?? "none"} onChange={chooseFrequency} disabled={busy} options={[{ value: "none", label: "Does not repeat" }, { value: "daily", label: "Daily" }, { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }, { value: "yearly", label: "Yearly" }]} /></div>
         {repeat && <div className="repeat-fields">
@@ -133,7 +147,7 @@ export function EventEditor({ event, date, preferences, busy, onSave, onCancel, 
           <div className="account-field"><label htmlFor={`${prefix}-until`}>Ends on</label><input id={`${prefix}-until`} type="date" min={draft.startDate || "1900-01-01"} max="2100-12-31" value={repeat.until ?? ""} onChange={(change) => { setDraft({ ...draft, repeat: { ...repeat, until: change.target.value || null } }); }} /><span className="field-help">Leave blank to keep repeating.</span></div>
           {draft.startDate && <p className="field-help event-repeat-summary" aria-live="polite">{eventRepeatLabel({ repeat: { ...repeat, times: dayTimes.length > 1 ? [...dayTimes].sort() : [], startDate: draft.startDate, endDate: draft.endDate, startTime: draft.startTime, endTime: draft.endTime } })}{repeat.until ? `, until ${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${repeat.until}T12:00:00Z`))}` : ""}.</p>}
         </div>}
-      </fieldset>
+      </fieldset>}
       <div className="account-field"><label htmlFor={`${prefix}-notes`}>Notes</label><textarea id={`${prefix}-notes`} rows={3} maxLength={4000} value={draft.notes} onChange={(change) => { setDraft({ ...draft, notes: change.target.value }); }} /></div>
       <div className="editor-actions">
         {event && onDelete && <button type="button" className="editor-quiet" onClick={onDelete}>Delete…</button>}

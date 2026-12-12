@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase, type Prisma } from "@mochi/db";
 import { Temporal } from "@js-temporal/polyfill";
-import { calendarEventLimit, eventSkipLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskQuery, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
+import { calendarEventLimit, eventChangeLimit, eventSkipLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskQuery, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
 import { compareSoonest } from "./task-order";
 import { plannedSlots, slotDueAt, slotsBetween, type RepeatPlan } from "./recurrence";
@@ -288,7 +288,7 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       const shown = events.flatMap((row) => eventInstances(row, command.from, command.to, 300)).sort(compareEvents).slice(0, calendarEventLimit);
       return { kind: "calendar", from: command.from, to: command.to, timezone, events: shown, tasks: occurrences.map(({ task, ...occurrence }) => publicTask(task, occurrence)), planned };
     }
-    if (command.kind === "create-event" || command.kind === "update-event" || command.kind === "delete-event" || command.kind === "skip-event") {
+    if (command.kind === "create-event" || command.kind === "update-event" || command.kind === "delete-event" || command.kind === "skip-event" || command.kind === "update-event-occurrence") {
       const missingEvent = (): never => { throw new TaskProblem(404, "NOT_FOUND", "This event is unavailable."); };
       const weekStart = (await userToday()).weekStart;
       const columnsFor = (draft: Parameters<typeof eventColumns>[0]) => {
@@ -316,14 +316,29 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
       if (command.kind === "update-event") {
         const columns = columnsFor(command.draft);
         // Removed repeats stay removed only while the days, times and rule are unchanged.
-        const skippedOccurrences = columns.repeatFrequency && sameEventSchedule(current, columns) ? current.skippedOccurrences : [];
+        const kept = Boolean(columns.repeatFrequency) && sameEventSchedule(current, columns);
+        const skippedOccurrences = kept ? current.skippedOccurrences : [];
+        // Changes to single repeats follow the same rule as removed ones.
+        if (!kept) { await tx.calendarEventChange.deleteMany({ where: { eventId: command.id, userId } }); }
         const event = await tx.calendarEvent.update({ where: { id: command.id, userId, version: command.version }, data: { ...columns, skippedOccurrences, version: { increment: 1 } }, select: eventSelect });
         return { kind: "event", event: publicEvent(event) };
       }
       if (command.kind === "skip-event") {
         if (!isOccurrence(current, command.occurrence)) { throw new TaskProblem(400, "INVALID", "This event does not repeat on that day."); }
         if (current.skippedOccurrences.length >= eventSkipLimit) { throw new TaskProblem(422, "LIMIT", "Too many repeats of this event have been removed. Change its repeat instead."); }
+        await tx.calendarEventChange.deleteMany({ where: { eventId: command.id, userId, occurrence: command.occurrence } });
         const event = await tx.calendarEvent.update({ where: { id: command.id, userId, version: command.version }, data: { skippedOccurrences: [...current.skippedOccurrences, command.occurrence].sort(), version: { increment: 1 } }, select: eventSelect });
+        return { kind: "event", event: publicEvent(event) };
+      }
+      if (command.kind === "update-event-occurrence") {
+        if (command.draft.repeat) { throw new TaskProblem(400, "INVALID", "One repeat cannot have a repeat of its own."); }
+        if (!isOccurrence(current, command.occurrence) || current.skippedOccurrences.includes(command.occurrence)) { throw new TaskProblem(400, "INVALID", "This event does not repeat on that day."); }
+        const { title, notes, allDay, startDate, lastDate, startTime, endTime, startAt, endAt } = columnsFor(command.draft);
+        const fields = { title, notes, allDay, startDate, lastDate, startTime, endTime, startAt, endAt };
+        const existing = current.changes.some((change) => change.occurrence === command.occurrence);
+        if (!existing && current.changes.length >= eventChangeLimit) { throw new TaskProblem(422, "LIMIT", "Too many repeats of this event have been changed. Change the whole event instead."); }
+        await tx.calendarEventChange.upsert({ where: { eventId_occurrence: { eventId: command.id, occurrence: command.occurrence } }, create: { eventId: command.id, userId, occurrence: command.occurrence, ...fields }, update: fields });
+        const event = await tx.calendarEvent.update({ where: { id: command.id, userId, version: command.version }, data: { version: { increment: 1 } }, select: eventSelect });
         return { kind: "event", event: publicEvent(event) };
       }
       // As with tasks, a late retry of the creation cannot bring a deleted event back.

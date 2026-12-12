@@ -113,6 +113,8 @@ export const taskCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("delete-event"), ...identity }).strict(),
   // Removes one repeat of a repeating event, leaving the rest.
   z.object({ kind: z.literal("skip-event"), ...identity, occurrence: eventOccurrenceSchema }).strict(),
+  // Changes one repeat of a repeating event on its own; the draft has no repeat.
+  z.object({ kind: z.literal("update-event-occurrence"), ...identity, occurrence: eventOccurrenceSchema, draft: eventDraftSchema }).strict(),
   // Every active repeating task, with its next dates and recent history.
   z.object({ kind: z.literal("list-routines") }).strict(),
 ]);

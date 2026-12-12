@@ -256,6 +256,20 @@ test("repeating events show every repeat in range, and one repeat can be removed
     expect((await calendar(a.context, day(0), day(27))).events.filter((event) => event.id === yoga.id)).toHaveLength(4);
     expect((await calendar(b.context, day(0), day(27))).events).toEqual([]);
 
+    // One repeat can be changed on its own: moved, renamed, by its owner only.
+    const single = { kind: "update-event-occurrence", id: yoga.id, version: 4, occurrence: day(7), draft: event({ title: "Yoga in the park", startDate: day(8), endDate: day(8), startTime: "10:00", endTime: "11:00" }) };
+    expect((await call(b.context, single)).status()).toBe(404);
+    expect((await call(a.context, { ...single, draft: { ...single.draft, repeat: weekly } })).status()).toBe(400);
+    expect((await call(a.context, { ...single, occurrence: day(9) })).status()).toBe(400);
+    expect((await call(a.context, single)).status()).toBe(200);
+    expect((await call(a.context, single)).status()).toBe(409);
+    const changedView = (await calendar(a.context, day(0), day(27))).events.filter((row) => row.id === yoga.id);
+    expect(changedView.map((row) => [row.startDate, row.title, row.changed])).toEqual([[day(0), "Evening yoga", false], [day(8), "Yoga in the park", true], [day(14), "Evening yoga", false], [day(21), "Evening yoga", false]]);
+    expect(changedView[1]!.occurrence).toBe(day(7));
+    // A new day of the week for the whole series starts afresh.
+    await call(a.context, { kind: "update-event", id: yoga.id, version: 5, draft: event({ title: "Evening yoga", startDate: day(1), endDate: day(1), startTime: "18:30", endTime: "19:30", repeat: weekly }) });
+    expect((await calendar(a.context, day(0), day(27))).events.filter((row) => row.id === yoga.id).every((row) => !row.changed)).toBe(true);
+
     // Repeats coming up appear on My Day.
     const myDay = taskResultSchema.parse(await (await call(a.context, { kind: "my-day" })).json());
     if (myDay.kind !== "my-day") { throw new Error("My Day failed."); }
@@ -301,15 +315,27 @@ test("the event editor repeats an event several times a day and removes just one
     await page.getByRole("button", { name: "Month", exact: true }).click();
     await page.getByRole("button", { name: "Today", exact: true }).click();
 
-    await panel.getByRole("button", { name: "Edit event Feed the cat", exact: true }).last().click();
+    await panel.getByRole("button", { name: "Edit event Feed the cat", exact: true }).first().click();
+    const one = page.getByRole("dialog", { name: "Edit repeating event" });
+    await expect(one.getByRole("button", { name: "Just this one", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(one.getByRole("combobox", { name: "Repeat" })).toHaveCount(0);
+    await one.getByLabel("What’s happening?").fill("Feed the cat a treat");
+    await one.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(one).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("status")).toContainText("Saved, just for this one.");
+    await expect(panel.getByRole("button", { name: "Edit event Feed the cat a treat", exact: true })).toHaveCount(1);
+    await expect(panel.getByRole("button", { name: "Edit event Feed the cat", exact: true })).toHaveCount(1);
+
+    await panel.getByRole("button", { name: "Edit event Feed the cat", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "Edit repeating event" });
+    await edit.getByRole("button", { name: "Every repeat", exact: true }).click();
     await expect(edit.getByLabel("Time 2")).toHaveValue("18:00");
     await edit.getByRole("button", { name: "Delete…", exact: true }).click();
     const confirm = page.getByRole("dialog", { name: "Delete this repeating event?" });
     await confirm.getByRole("button", { name: "Just this one", exact: true }).click();
     await expect(confirm).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("status")).toContainText("That one is gone; the rest still repeat.");
-    await expect(panel.getByRole("button", { name: "Edit event Feed the cat", exact: true })).toHaveCount(1);
+    await expect(panel.getByRole("button", { name: /^Edit event Feed the cat/ })).toHaveCount(1);
     expect(errors).toEqual([]);
   } finally { await owner.context.dispose(); }
 });

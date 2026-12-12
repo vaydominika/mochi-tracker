@@ -65,7 +65,7 @@ test("repeating events need a rule that fits the event", () => {
   }
 });
 function row(value: EventDraft, skipped: string[] = []) {
-  return { id: randomUUID(), version: 1, ...eventColumns(value, 1), skippedOccurrences: skipped };
+  return { id: randomUUID(), version: 1, ...eventColumns(value, 1), skippedOccurrences: skipped, changes: [] };
 }
 test("repeating events expand into the range, keep local times across clock changes and skip removed repeats", () => {
   const monthly = row({ ...draft, startDate: "2027-01-31", endDate: "2027-01-31", repeat: { ...weekly, frequency: "monthly" } });
@@ -83,4 +83,15 @@ test("repeating events expand into the range, keep local times across clock chan
   assert.equal(isOccurrence(several, "2026-12-13@12:00"), false);
   assert.equal(isOccurrence(several, "2026-12-10@09:00"), false);
   assert.equal(eventInstances(row(draft), "2026-12-11", "2026-12-11", 50)[0]!.occurrence, null);
+});
+
+test("a repeat changed on its own shows on its new day, in place of the rule's", () => {
+  const daily = row({ ...draft, startDate: "2026-12-14", endDate: "2026-12-14", repeat: { ...weekly, frequency: "daily" } });
+  const moved = { occurrence: "2026-12-15", title: "Coffee, later", notes: "", allDay: false, startDate: new Date("2026-12-20T00:00:00Z"), lastDate: new Date("2026-12-20T00:00:00Z"), startTime: "18:00", endTime: "19:00", startAt: new Date("2026-12-20T17:00:00Z"), endAt: new Date("2026-12-20T18:00:00Z") };
+  const withChange = { ...daily, changes: [moved] };
+  assert.deepEqual(eventInstances(withChange, "2026-12-14", "2026-12-16", 50).map((event) => event.occurrence), ["2026-12-14", "2026-12-16"]);
+  const shown = eventInstances(withChange, "2026-12-20", "2026-12-20", 50);
+  assert.deepEqual(shown.map((event) => [event.occurrence, event.title, event.startTime, event.changed]), [["2026-12-20", "Coffee with Anna", "16:00", false], ["2026-12-15", "Coffee, later", "18:00", true]]);
+  // A removed repeat stays removed even if it was changed before.
+  assert.equal(eventInstances({ ...withChange, skippedOccurrences: ["2026-12-15"] }, "2026-12-20", "2026-12-20", 50).length, 1);
 });

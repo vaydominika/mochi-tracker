@@ -697,3 +697,5 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .calendar-repeats svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .event-repeat .repeat-fields { display: grid; gap: 14px; margin-top: 12px; }
 .event-repeat-summary { margin: 0; font-weight: 700; color: var(--taro-foreground); }
+.event-scope { justify-self: start; }
+.event-scope-help { margin: -6px 0 0; }

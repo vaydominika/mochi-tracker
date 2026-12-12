@@ -5,7 +5,7 @@ import { formatPreferenceTime, TaskActionError, type AccountClient, type Account
 import { FoundationScreen } from "./foundation-screen";
 import { Button } from "./components/button";
 import { Mochi } from "./mascot";
-import { EventEditor } from "./event-editor";
+import { EventEditor, type EventScope } from "./event-editor";
 import { eventRepeatLabel } from "./repeat";
 
 // Dates here are local calendar days (YYYY-MM-DD); they are handled at noon UTC
@@ -231,9 +231,11 @@ export function CalendarScreen({ client, user, preferences, apiBaseUrl, onSettin
           <EventEditor key={`${dialog.event?.id ?? dialog.commandId}-${dialog.event?.version ?? 0}`} event={dialog.event} date={dialog.date} preferences={preferences} busy={busy}
             onCancel={() => { setDialog(null); setError(""); }}
             onDelete={dialog.event ? () => { setError(""); setDialog({ kind: "delete", event: dialog.event! }); } : undefined}
-            onSave={async (draft: EventDraft) => {
-              const result = await perform(dialog.event ? { kind: "update-event", id: dialog.event.id, version: dialog.event.version, draft } : { kind: "create-event", commandId: dialog.commandId, draft });
-              if (result?.kind === "event") { setMessage(dialog.event ? "Event saved." : `“${result.event.title}” is on your calendar.`); setDialog(null); if (!result.event.repeat || !dialog.event) { choose(result.event.startDate); } refresh(); }
+            onSave={async (draft: EventDraft, scope: EventScope) => {
+              const event = dialog.event;
+              const one = scope === "one" && event?.occurrence;
+              const result = await perform(!event ? { kind: "create-event", commandId: dialog.commandId, draft } : one ? { kind: "update-event-occurrence", id: event.id, version: event.version, occurrence: event.occurrence!, draft } : { kind: "update-event", id: event.id, version: event.version, draft });
+              if (result?.kind === "event") { setMessage(!event ? `“${result.event.title}” is on your calendar.` : one ? "Saved, just for this one." : "Event saved."); setDialog(null); if (one) { choose(draft.startDate); } else if (!result.event.repeat || !event) { choose(result.event.startDate); } refresh(); }
             }} />
         </>}
         {dialog?.kind === "delete" && <><p className="delete-task-name">{dialog.event.title}</p><div className="task-confirm-actions"><Button variant="outline" ref={cancelDelete} disabled={busy} onClick={() => { setDialog(null); setError(""); }}>Keep event</Button>{dialog.event.repeat && dialog.event.occurrence && <Button variant="outline" disabled={busy} onClick={() => { void perform({ kind: "skip-event", id: dialog.event.id, version: dialog.event.version, occurrence: dialog.event.occurrence! }).then((result) => { if (result?.kind === "event") { returnFocus.current = addButton.current; setDialog(null); setMessage("That one is gone; the rest still repeat."); refresh(); } }); }}>Just this one</Button>}<Button className="destructive-button" disabled={busy} onClick={() => { void perform({ kind: "delete-event", id: dialog.event.id, version: dialog.event.version }).then((result) => { if (result?.kind === "deleted") { returnFocus.current = addButton.current; setDialog(null); setMessage("Event deleted."); refresh(); } }); }}>{busy ? "Deleting…" : dialog.event.repeat ? "Every repeat" : "Delete event"}</Button></div></>}

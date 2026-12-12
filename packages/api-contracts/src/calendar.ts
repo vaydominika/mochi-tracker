@@ -11,8 +11,9 @@ function daysBetween(from: string, to: string) {
 export const eventLongestDays = 366;
 export const calendarRangeDays = 42;
 export const calendarEventLimit = 5000;
-// Repeats of one event removed one by one ("Delete just this one").
+// Repeats of one event removed or changed one by one ("Just this one").
 export const eventSkipLimit = 500;
+export const eventChangeLimit = 500;
 export const eventTimesLimit = 6;
 
 // How an event comes round again. Weekdays use ISO numbers (1 is Monday) and
@@ -84,6 +85,8 @@ export const eventSchema = z.object({
   // (its start date, plus "@HH:MM" for several times a day).
   repeat: eventRepeatSchema.extend({ startDate: z.iso.date(), endDate: z.iso.date(), startTime: z.string().nullable(), endTime: z.string().nullable() }).nullable(),
   occurrence: z.string().nullable(),
+  // Whether this repeat was changed on its own ("Just this one").
+  changed: z.boolean(),
 }).strict();
 export type CalendarEventRecord = z.infer<typeof eventSchema>;
 // A repeat that has not been made yet: shown on the calendar, but nothing to tick off.

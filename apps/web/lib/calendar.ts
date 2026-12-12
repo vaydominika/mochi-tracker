@@ -8,6 +8,7 @@ export const eventSelect = {
   id: true, title: true, notes: true, allDay: true, startDate: true, lastDate: true, startTime: true, endTime: true,
   timezone: true, startAt: true, endAt: true, version: true,
   repeatFrequency: true, repeatInterval: true, repeatWeekdays: true, repeatUntil: true, repeatTimes: true, repeatWeekStart: true, skippedOccurrences: true,
+  changes: { select: { occurrence: true, title: true, notes: true, allDay: true, startDate: true, lastDate: true, startTime: true, endTime: true, startAt: true, endAt: true }, orderBy: { occurrence: "asc" }, take: 500 },
 } as const;
 type EventRow = Prisma.CalendarEventGetPayload<{ select: typeof eventSelect }>;
 
@@ -49,7 +50,7 @@ export function publicEvent(row: EventRow): CalendarEventRecord {
   return {
     id: row.id, title: row.title, notes: row.notes, allDay: row.allDay, startDate, endDate,
     startTime: row.startTime, endTime: row.endTime, timezone: row.timezone, startAt: row.startAt?.toISOString() ?? null, endAt: row.endAt?.toISOString() ?? null, version: row.version,
-    repeat: repeat && { ...repeat, startDate, endDate, startTime: row.startTime, endTime: row.endTime }, occurrence: null,
+    repeat: repeat && { ...repeat, startDate, endDate, startTime: row.startTime, endTime: row.endTime }, occurrence: null, changed: false,
   };
 }
 
@@ -62,7 +63,8 @@ function repeatPlan(row: EventRow): RepeatPlan {
 function zoned(dateTime: Temporal.PlainDateTime, timezone: string) { return dateTime.toZonedDateTime(timezone, { disambiguation: "compatible" }); }
 
 // Every repeat that touches a day from `from` to `to` (inclusive), skipping
-// removed ones, at most `limit`. A one-off event is returned as it is.
+// removed ones and using a repeat's own changes, at most `limit`. A one-off
+// event is returned as it is.
 export function eventInstances(row: EventRow, from: string, to: string, limit: number): CalendarEventRecord[] {
   const series = publicEvent(row);
   if (!series.repeat) { return [series]; }
@@ -71,6 +73,7 @@ export function eventInstances(row: EventRow, from: string, to: string, limit: n
   // Wall-clock length, so a repeat keeps its local start and end times across clock changes.
   const length = row.allDay ? null : Temporal.PlainDateTime.from(`${series.startDate}T${row.startTime}`).until(Temporal.PlainDateTime.from(`${series.endDate}T${row.endTime}`));
   const skipped = new Set(row.skippedOccurrences);
+  const changed = new Set(row.changes.map((change) => change.occurrence));
   const times: (string | null)[] = row.allDay ? [null] : row.repeatTimes.length > 0 ? row.repeatTimes : [row.startTime];
   const instances: CalendarEventRecord[] = [];
   const begin = Temporal.PlainDate.from(from).subtract({ days: span }).toString();
@@ -78,7 +81,7 @@ export function eventInstances(row: EventRow, from: string, to: string, limit: n
     for (const time of times) {
       if (instances.length >= limit) { return instances; }
       const occurrence = row.repeatTimes.length > 0 ? `${slot.dueDate}@${time}` : slot.dueDate;
-      if (skipped.has(occurrence)) { continue; }
+      if (skipped.has(occurrence) || changed.has(occurrence)) { continue; }
       if (!time || !length) {
         const endDate = Temporal.PlainDate.from(slot.dueDate).add({ days: span }).toString();
         if (endDate < from) { continue; }
@@ -93,6 +96,14 @@ export function eventInstances(row: EventRow, from: string, to: string, limit: n
       instances.push({ ...series, startDate: slot.dueDate, endDate: end.toPlainDate().toString(), startTime: time, endTime: end.toPlainTime().toString({ smallestUnit: "minute" }),
         startAt: new Date(startAt.epochMilliseconds).toISOString(), endAt: new Date(endAt.epochMilliseconds).toISOString(), occurrence });
     }
+  }
+  // A changed repeat shows on its own days, which may differ from the rule's.
+  for (const change of row.changes) {
+    if (instances.length >= limit) { break; }
+    const startDate = dateOnly(change.startDate); const endDate = dateOnly(change.lastDate);
+    if (skipped.has(change.occurrence) || startDate > to || endDate < from || !isOccurrence(row, change.occurrence)) { continue; }
+    instances.push({ ...series, title: change.title, notes: change.notes, allDay: change.allDay, startDate, endDate, startTime: change.startTime, endTime: change.endTime,
+      startAt: change.startAt?.toISOString() ?? null, endAt: change.endAt?.toISOString() ?? null, occurrence: change.occurrence, changed: true });
   }
   return instances;
 }
