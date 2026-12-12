@@ -504,7 +504,12 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
 .task-chips-divider { width: 2px; height: 24px; margin: 0 6px; background: var(--border); }
 .task-chips-spacer { flex: 1; }
 .sort-button { min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 800; color: var(--primary); }
-.sort-button:hover { background: var(--primary-soft); }
+.sort-button:hover, .sort-button[data-state="open"] { background: var(--primary-soft); }
+.sort-button { display: inline-flex; align-items: center; gap: 4px; }
+.sort-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.task-menu-label { padding: 6px 14px 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-foreground); }
+.task-menu-check { margin-left: auto; display: inline-flex; }
+.task-menu-check svg { width: 18px; height: 18px; fill: none; stroke: var(--primary); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .task-list { margin-top: 18px; }
 .task-row { align-items: center; gap: 14px; padding: 12px 16px; box-shadow: 0 4px 16px light-dark(rgb(184 73 111 / 0.06), rgb(0 0 0 / 0.2)); }
 .task-row .task-title { font-size: 16px; }
