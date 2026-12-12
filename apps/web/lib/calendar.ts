@@ -7,7 +7,7 @@ import { slotsBetween, type RepeatPlan } from "./recurrence";
 export const eventSelect = {
   id: true, title: true, notes: true, allDay: true, startDate: true, lastDate: true, startTime: true, endTime: true,
   timezone: true, startAt: true, endAt: true, version: true,
-  repeatFrequency: true, repeatInterval: true, repeatWeekdays: true, repeatUntil: true, repeatTimes: true, repeatWeekStart: true, skippedOccurrences: true,
+  repeatFrequency: true, repeatInterval: true, repeatWeekdays: true, repeatUntil: true, repeatTimes: true, repeatWeekStart: true, repeatOn: true, skippedOccurrences: true,
   changes: { select: { occurrence: true, title: true, notes: true, allDay: true, startDate: true, lastDate: true, startTime: true, endTime: true, startAt: true, endAt: true }, orderBy: { occurrence: "asc" }, take: 500 },
 } as const;
 type EventRow = Prisma.CalendarEventGetPayload<{ select: typeof eventSelect }>;
@@ -22,8 +22,8 @@ function instant(date: string, time: string, timezone: string): Date {
 }
 
 function repeatColumns(repeat: EventRepeat | null, weekStart: number) {
-  if (!repeat) { return { repeatFrequency: null, repeatInterval: 1, repeatWeekdays: [] as number[], repeatUntil: null, repeatTimes: [] as string[], repeatWeekStart: 1 }; }
-  return { repeatFrequency: repeat.frequency, repeatInterval: repeat.interval, repeatWeekdays: repeat.weekdays, repeatUntil: repeat.until ? asDate(repeat.until) : null, repeatTimes: repeat.times, repeatWeekStart: weekStart };
+  if (!repeat) { return { repeatFrequency: null, repeatInterval: 1, repeatWeekdays: [] as number[], repeatUntil: null, repeatTimes: [] as string[], repeatWeekStart: 1, repeatOn: "date" }; }
+  return { repeatFrequency: repeat.frequency, repeatInterval: repeat.interval, repeatWeekdays: repeat.weekdays, repeatUntil: repeat.until ? asDate(repeat.until) : null, repeatTimes: repeat.times, repeatWeekStart: weekStart, repeatOn: repeat.on };
 }
 
 // The stored form of a draft; weekStart (ISO 1 or 7) anchors weekly repeats.
@@ -40,7 +40,7 @@ export function eventColumns(draft: EventDraft, weekStart: number) {
 
 function rowRepeat(row: EventRow): EventRepeat | null {
   if (!row.repeatFrequency) { return null; }
-  return { frequency: row.repeatFrequency as EventRepeat["frequency"], interval: row.repeatInterval, weekdays: row.repeatWeekdays, until: row.repeatUntil ? dateOnly(row.repeatUntil) : null, times: row.repeatTimes };
+  return { frequency: row.repeatFrequency as EventRepeat["frequency"], interval: row.repeatInterval, weekdays: row.repeatWeekdays, until: row.repeatUntil ? dateOnly(row.repeatUntil) : null, times: row.repeatTimes, on: row.repeatOn as EventRepeat["on"] };
 }
 
 // The event as saved: for a repeating one, its first repeat and its rule.
@@ -56,7 +56,7 @@ export function publicEvent(row: EventRow): CalendarEventRecord {
 
 function repeatPlan(row: EventRow): RepeatPlan {
   const repeat = rowRepeat(row)!;
-  return { frequency: repeat.frequency, interval: repeat.interval, weekdays: repeat.weekdays, flexible: false, start: dateOnly(row.startDate), until: repeat.until, weekStart: row.repeatWeekStart };
+  return { frequency: repeat.frequency, interval: repeat.interval, weekdays: repeat.weekdays, flexible: false, start: dateOnly(row.startDate), until: repeat.until, weekStart: row.repeatWeekStart, on: repeat.on };
 }
 // A wall-clock time in a zone. A local time skipped by a clock change moves
 // forward; a repeated one uses the earlier offset (as for repeating tasks).
@@ -121,7 +121,7 @@ export function sameEventSchedule(row: EventRow, columns: ReturnType<typeof even
   return row.allDay === columns.allDay && row.startDate.getTime() === columns.startDate.getTime() && row.lastDate.getTime() === columns.lastDate.getTime()
     && row.startTime === columns.startTime && row.endTime === columns.endTime && row.timezone === columns.timezone && row.repeatFrequency === columns.repeatFrequency
     && row.repeatInterval === columns.repeatInterval && row.repeatWeekdays.join() === columns.repeatWeekdays.join() && (row.repeatUntil?.getTime() ?? null) === (columns.repeatUntil?.getTime() ?? null)
-    && row.repeatTimes.join() === columns.repeatTimes.join() && row.repeatWeekStart === columns.repeatWeekStart;
+    && row.repeatTimes.join() === columns.repeatTimes.join() && row.repeatWeekStart === columns.repeatWeekStart && row.repeatOn === columns.repeatOn;
 }
 
 // Events that may touch any day from `from` to `to` (inclusive local dates):

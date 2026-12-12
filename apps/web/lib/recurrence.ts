@@ -3,9 +3,13 @@ import type { RepeatFrequency } from "@mochi/api-contracts";
 
 // Pure recurrence rules: no database, clock or UI. All dates are local
 // calendar dates (YYYY-MM-DD) in the rule's own timezone.
+// on (monthly and yearly only): "date" repeats on the start date's day of the
+// month; "weekday" on the same weekday and week of the month (the second
+// Tuesday); "last-weekday" on the last such weekday of the month.
+export type RepeatOn = "date" | "weekday" | "last-weekday";
 export type RepeatPlan = {
   frequency: RepeatFrequency; interval: number; weekdays: number[]; flexible: boolean;
-  start: string; until: string | null; weekStart: number;
+  start: string; until: string | null; weekStart: number; on?: RepeatOn;
 };
 // key is the stable nominal identity of one occurrence. A fixed-day slot has
 // windowStart === dueDate; a flexible slot spans its week or month (trimmed to
@@ -18,6 +22,17 @@ export const catchUpLimit = 31;
 
 function earlier(left: Temporal.PlainDate, right: Temporal.PlainDate) { return Temporal.PlainDate.compare(left, right) <= 0 ? left : right; }
 function later(left: Temporal.PlainDate, right: Temporal.PlainDate) { return Temporal.PlainDate.compare(left, right) >= 0 ? left : right; }
+
+// The day in `month` (any date in it) matching the start date's weekday rule.
+function weekdayIn(month: Temporal.PlainDate, start: Temporal.PlainDate, on: RepeatOn): Temporal.PlainDate {
+  if (on === "last-weekday") {
+    const last = month.with({ day: month.daysInMonth });
+    return last.subtract({ days: (last.dayOfWeek - start.dayOfWeek + 7) % 7 });
+  }
+  const first = month.with({ day: 1 });
+  const week = Math.ceil(start.day / 7);
+  return first.add({ days: (start.dayOfWeek - first.dayOfWeek + 7) % 7 + (week - 1) * 7 });
+}
 
 // Chosen weekdays; an empty list means the start date's own weekday.
 export function planWeekdays(plan: RepeatPlan): number[] {
@@ -72,7 +87,8 @@ function* slotsFrom(plan: RepeatPlan, from: Temporal.PlainDate): Generator<Slot>
         continue;
       }
       // The 31st falls on the last day of shorter months and returns to the 31st after.
-      const date = month.with({ day: Math.min(start.day, month.daysInMonth) });
+      const date = plan.on && plan.on !== "date" ? weekdayIn(month, start, plan.on) : month.with({ day: Math.min(start.day, month.daysInMonth) });
+      if (Temporal.PlainDate.compare(date, start) < 0) { continue; }
       if (Temporal.PlainDate.compare(date, end) > 0) { return; }
       yield { key: `d:${date}`, windowStart: date.toString(), dueDate: date.toString() };
     }
@@ -80,7 +96,9 @@ function* slotsFrom(plan: RepeatPlan, from: Temporal.PlainDate): Generator<Slot>
   if (plan.frequency === "yearly") {
     for (let index = elapsed("years", start); ; index += 1) {
       // 29 February falls on 28 February in years without it.
-      const date = Temporal.PlainDate.from({ year: start.year + index * step, month: start.month, day: start.day }, { overflow: "constrain" });
+      const date = plan.on && plan.on !== "date"
+        ? weekdayIn(Temporal.PlainDate.from({ year: start.year + index * step, month: start.month, day: 1 }), start, plan.on)
+        : Temporal.PlainDate.from({ year: start.year + index * step, month: start.month, day: start.day }, { overflow: "constrain" });
       if (Temporal.PlainDate.compare(date, end) > 0) { return; }
       yield { key: `d:${date}`, windowStart: date.toString(), dueDate: date.toString() };
     }

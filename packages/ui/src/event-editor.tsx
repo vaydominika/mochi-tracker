@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { eventDraftSchema, eventTimesLimit, type CalendarEventRecord, type EventDraft, type EventRepeat, type Preferences } from "@mochi/api-contracts";
 import { Button } from "./components/button";
 import { PreferenceSelect } from "./components/preference-picker";
-import { eventRepeatLabel, ordinal, weekdayLabel, weekdayShort, weekOrder } from "./repeat";
+import { eventRepeatLabel, ordinal, weekdayLabel, weekdayOfMonth, weekdayShort, weekOrder } from "./repeat";
 
 const units: Record<EventRepeat["frequency"], string> = { daily: "day", weekly: "week", monthly: "month", yearly: "year" };
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -51,7 +51,9 @@ export function EventEditor({ event, date, preferences, busy, onSave, onCancel, 
     // Moving the start keeps the event's length in days.
     const span = Math.round((Date.parse(`${draft.endDate}T00:00:00Z`) - Date.parse(`${draft.startDate}T00:00:00Z`)) / 86400000);
     const end = new Date(`${startDate}T12:00:00Z`); end.setUTCDate(end.getUTCDate() + Math.max(span, 0));
-    setDraft({ ...draft, startDate, endDate: startDate ? end.toISOString().slice(0, 10) : draft.endDate });
+    // A weekday-of-the-month rule that no longer fits the new day goes back to the date.
+    const keepsRule = !draft.repeat || draft.repeat.on === "date" || !startDate || weekdayOfMonth(startDate, draft.repeat.on) !== null;
+    setDraft({ ...draft, startDate, endDate: startDate ? end.toISOString().slice(0, 10) : draft.endDate, repeat: draft.repeat && !keepsRule ? { ...draft.repeat, on: "date" } : draft.repeat });
   }
   const repeat = draft.repeat;
   // Several times a day suits a timed event within one day.
@@ -60,7 +62,7 @@ export function EventEditor({ event, date, preferences, busy, onSave, onCancel, 
   function chooseFrequency(value: string) {
     if (value === "none") { setDraft({ ...draft, repeat: null }); return; }
     const frequency = value as EventRepeat["frequency"];
-    setDraft({ ...draft, repeat: { frequency, interval: repeat?.interval ?? 1, weekdays: frequency === "weekly" && draft.startDate ? [isoWeekday(draft.startDate)] : [], until: repeat?.until ?? null, times: repeat?.times ?? [] } });
+    setDraft({ ...draft, repeat: { frequency, interval: repeat?.interval ?? 1, weekdays: frequency === "weekly" && draft.startDate ? [isoWeekday(draft.startDate)] : [], until: repeat?.until ?? null, times: repeat?.times ?? [], on: "date" } });
   }
   function toggleDay(day: number) {
     if (!repeat) { return; }
@@ -131,8 +133,10 @@ export function EventEditor({ event, date, preferences, busy, onSave, onCancel, 
           {repeat.frequency === "weekly" && <fieldset className="repeat-days"><legend>On these days</legend><div>
             {weekOrder(preferences.weekStart).map((day) => <button type="button" key={day} className="repeat-day" aria-pressed={repeat.weekdays.includes(day)} aria-label={weekdayLabel(day)} onClick={() => { toggleDay(day); }}>{weekdayShort(day)}</button>)}
           </div></fieldset>}
-          {repeat.frequency === "monthly" && startDay && <p className="field-help">On the {ordinal(startDay.getUTCDate())} of the month{startDay.getUTCDate() > 28 ? ", or the last day when a month is shorter" : ""}.</p>}
-          {repeat.frequency === "yearly" && startDay && <p className="field-help">Every year on {new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" }).format(startDay)}.</p>}
+          {(repeat.frequency === "monthly" || repeat.frequency === "yearly") && startDay && <div className="account-field"><label htmlFor={`${prefix}-on`}>On</label><PreferenceSelect id={`${prefix}-on`} value={repeat.on} disabled={busy} onChange={(value) => { setDraft({ ...draft, repeat: { ...repeat, on: value as EventRepeat["on"] } }); }} options={[
+            { value: "date", label: repeat.frequency === "monthly" ? `The ${ordinal(startDay.getUTCDate())}${startDay.getUTCDate() > 28 ? " (or the month’s last day)" : ""}` : new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" }).format(startDay) },
+            ...(["weekday", "last-weekday"] as const).flatMap((on) => { const words = weekdayOfMonth(draft.startDate, on); return words ? [{ value: on, label: `${words[0]!.toUpperCase()}${words.slice(1)}${repeat.frequency === "yearly" ? ` of ${new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" }).format(startDay)}` : ""}` }] : []; }),
+          ]} /></div>}
           {canRepeatTimes && <fieldset className="repeat-times"><legend>Times of day</legend>
             <div className="repeat-times-list">
               {dayTimes.map((time, index) => <span key={index} className="repeat-time">

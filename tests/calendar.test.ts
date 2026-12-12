@@ -42,7 +42,7 @@ test("routine previews can include any-day periods, counted on their last day", 
   assert.deepEqual(slotsBetween(flexible, "2026-12-12", "2027-12-31", 3, true).map((slot) => slot.dueDate), ["2026-12-13", "2026-12-20", "2026-12-27"]);
 });
 
-const weekly = { frequency: "weekly" as const, interval: 1, weekdays: [], until: null, times: [] };
+const weekly = { frequency: "weekly" as const, interval: 1, weekdays: [], until: null, times: [], on: "date" as const };
 test("repeating events need a rule that fits the event", () => {
   for (const value of [{ ...draft, repeat: weekly }, { ...draft, repeat: { ...weekly, frequency: "daily" as const } }, { ...draft, repeat: { ...weekly, weekdays: [1, 3, 5] } },
     { ...draft, startTime: "09:00", endTime: "09:30", repeat: { ...weekly, frequency: "daily" as const, times: ["09:00", "13:00", "19:00"] } },
@@ -94,4 +94,21 @@ test("a repeat changed on its own shows on its new day, in place of the rule's",
   assert.deepEqual(shown.map((event) => [event.occurrence, event.title, event.startTime, event.changed]), [["2026-12-20", "Coffee with Anna", "16:00", false], ["2026-12-15", "Coffee, later", "18:00", true]]);
   // A removed repeat stays removed even if it was changed before.
   assert.equal(eventInstances({ ...withChange, skippedOccurrences: ["2026-12-15"] }, "2026-12-20", "2026-12-20", 50).length, 1);
+});
+
+test("monthly and yearly events can repeat on a weekday of the month", () => {
+  // 7 December 2026 is the first Monday of December; 25 December 2026 is the last Friday.
+  const firstMonday = { ...draft, startDate: "2026-12-07", endDate: "2026-12-07", repeat: { ...weekly, frequency: "monthly" as const, on: "weekday" as const } };
+  assert.equal(eventDraftSchema.safeParse(firstMonday).success, true);
+  assert.deepEqual(eventInstances(row(firstMonday), "2026-12-01", "2027-03-31", 50).map((event) => event.startDate), ["2026-12-07", "2027-01-04", "2027-02-01", "2027-03-01"]);
+  const lastFriday = { ...draft, startDate: "2026-12-25", endDate: "2026-12-25", repeat: { ...weekly, frequency: "monthly" as const, interval: 2, on: "last-weekday" as const } };
+  assert.deepEqual(eventInstances(row(lastFriday), "2026-12-01", "2027-05-31", 50).map((event) => event.startDate), ["2026-12-25", "2027-02-26", "2027-04-30"]);
+  // The last Sunday of March, when the clocks go forward in Europe.
+  const clocks = { ...draft, allDay: true, startTime: null, endTime: null, startDate: "2026-03-29", endDate: "2026-03-29", repeat: { ...weekly, frequency: "yearly" as const, on: "last-weekday" as const } };
+  assert.deepEqual(eventInstances(row(clocks), "2027-03-01", "2027-03-31", 50).map((event) => event.startDate), ["2027-03-28"]);
+  assert.equal(isOccurrence(row(clocks), "2028-03-26"), true);
+  for (const value of [{ ...firstMonday, repeat: { ...firstMonday.repeat, frequency: "weekly" as const } }, { ...firstMonday, startDate: "2026-12-29", endDate: "2026-12-29" },
+    { ...lastFriday, startDate: "2026-12-18", endDate: "2026-12-18" }]) {
+    assert.equal(eventDraftSchema.safeParse(value).success, false, JSON.stringify(value));
+  }
 });

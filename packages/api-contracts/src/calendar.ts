@@ -20,11 +20,15 @@ export const eventTimesLimit = 6;
 // are only for weekly events; empty means the start date's own weekday. until
 // is the last day a repeat may start. times lists every start time of a timed
 // one-day event that happens several times a day, earliest first, starting
-// with the event's own start time; empty means once a day.
+// with the event's own start time; empty means once a day. on (monthly and
+// yearly only) is "date" for the start date's day of the month, "weekday" for
+// the same weekday and week of the month (the first Monday) and
+// "last-weekday" for the last such weekday of the month.
 export const eventRepeatSchema = z.object({
   frequency: z.enum(["daily", "weekly", "monthly", "yearly"]), interval: z.number().int().min(1).max(99),
   weekdays: z.array(z.number().int().min(1).max(7)).max(7), until: localDate.nullable(),
   times: z.array(localTime).max(eventTimesLimit).default([]),
+  on: z.enum(["date", "weekday", "last-weekday"]).default("date"),
 }).strict();
 export type EventRepeat = z.infer<typeof eventRepeatSchema>;
 function minutes(time: string) { return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)); }
@@ -34,7 +38,7 @@ function isoWeekday(date: string) { return new Date(`${date}T12:00:00Z`).getUTCD
 export function shortestRepeatGap(repeat: EventRepeat, startDate: string): number {
   if (repeat.frequency === "daily") { return repeat.interval; }
   if (repeat.frequency === "monthly") { return 28 * repeat.interval; }
-  if (repeat.frequency === "yearly") { return 365 * repeat.interval; }
+  if (repeat.frequency === "yearly") { return 364 * repeat.interval; }
   const days = repeat.weekdays.length > 0 ? repeat.weekdays : [isoWeekday(startDate)];
   if (days.length === 1) { return 7 * repeat.interval; }
   return Math.min(...days.map((day, index) => index === 0 ? days[0]! + 7 - days.at(-1)! : day - days[index - 1]!));
@@ -62,6 +66,13 @@ export const eventDraftSchema = z.object({
     if (repeat.weekdays.length > 0 && repeat.frequency !== "weekly") { context.addIssue({ code: "custom", message: "Weekdays are only for weekly events." }); }
     // Strictly ascending keeps one spelling per rule.
     if (repeat.weekdays.some((day, index) => index > 0 && day <= repeat.weekdays[index - 1]!)) { context.addIssue({ code: "custom", message: "List each weekday once, Monday first." }); }
+    if (repeat.on !== "date") {
+      const day = Number(value.startDate.slice(8, 10));
+      const monthDays = new Date(Date.UTC(Number(value.startDate.slice(0, 4)), Number(value.startDate.slice(5, 7)), 0)).getUTCDate();
+      if (repeat.frequency !== "monthly" && repeat.frequency !== "yearly") { context.addIssue({ code: "custom", message: "Only monthly and yearly events can repeat on a weekday of the month." }); }
+      else if (repeat.on === "weekday" && day > 28) { context.addIssue({ code: "custom", message: "There is not always a fifth one. Choose the last one instead." }); }
+      else if (repeat.on === "last-weekday" && day + 7 <= monthDays) { context.addIssue({ code: "custom", message: "The first day is not the last one of its weekday that month." }); }
+    }
     if (repeat.until && repeat.until < value.startDate) { context.addIssue({ code: "custom", message: "The repeat must end on or after the first day." }); }
     const span = daysBetween(value.startDate, value.endDate);
     const length = value.allDay || !value.startTime || !value.endTime ? (span + 1) * 1440 : span * 1440 + minutes(value.endTime) - minutes(value.startTime);

@@ -115,6 +115,7 @@ model CalendarEvent {
   repeatUntil        DateTime? @db.Date
   repeatTimes        String[] @default([])
   repeatWeekStart    Int @default(1)
+  repeatOn           String @default("date")
   skippedOccurrences String[] @default([])
   changes     CalendarEventChange[]
   version     Int @default(1)

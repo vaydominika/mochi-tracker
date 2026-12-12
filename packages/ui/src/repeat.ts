@@ -37,13 +37,27 @@ export function repeatLabel(repeat: RepeatRule & { start: string }) {
 // Whether a task's shown occurrence is an any-day-this-week or month one.
 export function isFlexible(task: TaskRecord) { return Boolean(task.repeat?.flexible); }
 
+// "the second Tuesday" or "the last Friday" for a start date; null when the
+// rule cannot apply (a fifth weekday, or not the last of its weekday).
+export function weekdayOfMonth(startDate: string, on: "weekday" | "last-weekday"): string | null {
+  const start = new Date(`${startDate}T12:00:00Z`);
+  const day = start.getUTCDate();
+  const monthDays = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+  const name = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long" }).format(start);
+  if (on === "last-weekday") { return day + 7 > monthDays ? `the last ${name}` : null; }
+  return day <= 28 ? `the ${["first", "second", "third", "fourth"][Math.ceil(day / 7) - 1]} ${name}` : null;
+}
+
 // Plain words for a repeating event, such as "Every week on Tue at 09:00 and 19:00".
 export function eventRepeatLabel(event: Pick<CalendarEventRecord, "repeat">) {
   const repeat = event.repeat;
   if (!repeat) { return "Doesn’t repeat"; }
   const isoDay = new Date(`${repeat.startDate}T12:00:00Z`).getUTCDay() || 7;
   const weekdays = repeat.frequency === "weekly" && repeat.weekdays.length === 0 ? [isoDay] : repeat.weekdays;
-  const words = repeatLabel({ ...repeat, weekdays, flexible: false, missed: "keep", start: repeat.startDate });
+  const every = repeat.interval === 1 ? `Every ${repeat.frequency === "monthly" ? "month" : "year"}` : `Every ${repeat.interval} ${repeat.frequency === "monthly" ? "months" : "years"}`;
+  const month = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" }).format(new Date(`${repeat.startDate}T12:00:00Z`));
+  const weekday = repeat.on !== "date" && (repeat.frequency === "monthly" || repeat.frequency === "yearly") ? weekdayOfMonth(repeat.startDate, repeat.on) : null;
+  const words = weekday ? `${every} on ${weekday}${repeat.frequency === "yearly" ? ` of ${month}` : ""}` : repeatLabel({ ...repeat, weekdays, flexible: false, missed: "keep", start: repeat.startDate });
   const times = repeat.times.length > 1 ? ` at ${repeat.times.slice(0, -1).join(", ")} and ${repeat.times.at(-1)}` : "";
   return words + times;
 }

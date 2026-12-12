@@ -231,7 +231,7 @@ test("repeating events show every repeat in range, and one repeat can be removed
   const a = await verifiedAccount(); const b = await verifiedAccount();
   try {
     await a.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
-    const weekly = { frequency: "weekly" as const, interval: 1, weekdays: [], until: null, times: [] };
+    const weekly = { frequency: "weekly" as const, interval: 1, weekdays: [], until: null, times: [], on: "date" as const };
     const yoga = await createEvent(a.context, { title: "Yoga", startDate: day(0), endDate: day(0), startTime: "18:00", endTime: "19:00", repeat: weekly });
     expect(yoga.repeat).toMatchObject({ frequency: "weekly", startDate: day(0), startTime: "18:00" }); expect(yoga.occurrence).toBeNull();
     const pills = await createEvent(a.context, { title: "Pills", startDate: day(0), endDate: day(0), startTime: "08:00", endTime: "08:05", repeat: { ...weekly, frequency: "daily", until: day(2), times: ["08:00", "20:00"] } });
@@ -337,5 +337,34 @@ test("the event editor repeats an event several times a day and removes just one
     await expect(page.getByRole("main").getByRole("status")).toContainText("That one is gone; the rest still repeat.");
     await expect(panel.getByRole("button", { name: /^Edit event Feed the cat/ })).toHaveCount(1);
     expect(errors).toEqual([]);
+  } finally { await owner.context.dispose(); }
+});
+
+test("the event editor repeats an event on the first Monday of the month", async ({ page }) => {
+  const owner = await verifiedAccount();
+  await owner.context.put("/api/v1/settings", { data: { timezone: "UTC", weekStart: 1, dateFormat: "DD/MM/YYYY" } });
+  await page.context().addCookies((await owner.context.storageState()).cookies);
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Calendar", exact: true }).click();
+    await page.getByRole("button", { name: "Add event", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add an event" });
+    await dialog.getByLabel("What’s happening?").fill("Book club");
+    await dialog.getByLabel("Start date").fill("2027-01-04");
+    await dialog.getByLabel("Start time").fill("19:00");
+    await dialog.getByLabel("End time").fill("21:00");
+    await dialog.getByRole("combobox", { name: "Repeat" }).click();
+    await page.getByRole("option", { name: "Monthly" }).click();
+    await dialog.getByRole("combobox", { name: "On" }).click();
+    await expect(page.getByRole("option")).toHaveText(["The 4th", "The first Monday"]);
+    await page.getByRole("option", { name: "The first Monday" }).click();
+    await expect(dialog.getByText("Every month on the first Monday.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Add event", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect((await calendar(owner.context, "2027-02-01", "2027-03-10")).events.map((row) => row.startDate)).toEqual(["2027-02-01", "2027-03-01"]);
+    const database = await testDatabase();
+    try {
+      await expect(database.query('UPDATE "CalendarEvent" SET "repeatFrequency" = \'weekly\'')).rejects.toMatchObject({ code: "23514" });
+    } finally { await database.end(); }
   } finally { await owner.context.dispose(); }
 });
