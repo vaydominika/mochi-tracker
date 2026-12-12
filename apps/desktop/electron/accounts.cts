@@ -6,6 +6,7 @@ import type { BetterAuthClientPlugin } from "better-auth";
 import { electronClient } from "@better-auth/electron/client";
 import type { DesktopAccountCommand, DesktopAccountUser, DesktopAccountResult, DesktopSettings } from "@mochi/api-contracts/desktop";
 import { apiBaseUrl } from "./security.cjs";
+import { showReminder } from "./reminders.cjs";
 
 export const AUTH_CHANNEL = "mochi-auth";
 
@@ -68,6 +69,7 @@ export function createDesktopAccounts() {
           return { ok: true, taskResult: data };
         }
         case "get": return { ok: true, user: await profile() };
+        case "test-notification": return showReminder({ title: "Mochi says hello", body: "Reminders are working on this computer." }, () => null) ? { ok: true } : { ok: false, message: "This computer can’t show notifications." };
         case "get-settings": case "save-settings": {
           const response = await fetch(`${origin}/api/v1/settings`, {
             method: command.action === "save-settings" ? "PUT" : "GET",
@@ -134,5 +136,14 @@ export function createDesktopAccounts() {
       }
     } catch { return { ok: false, message: "We couldn’t complete this account action. Check your details and connection; try signing in again if needed." }; }
   }
-  return { sdk, execute };
+  // Reminders due for this computer, or null while signed out or offline.
+  async function dueReminders(deviceId: string) {
+    const cookie = sdk.getCookie();
+    if (!cookie) { return null; }
+    const response = await fetch(`${origin}/api/v1/tasks`, { method: "POST", headers: { cookie, origin: "com.mochitracker.app:/", "Content-Type": "application/json" }, body: JSON.stringify({ kind: "desktop-reminders", deviceId }), signal: AbortSignal.timeout(15000) });
+    if (!response.ok) { return null; }
+    const data = await response.json() as { kind?: string; reminders?: Array<{ id: string; title: string; body: string }> };
+    return data.kind === "reminders" && Array.isArray(data.reminders) ? data.reminders.filter((row) => typeof row.title === "string" && typeof row.body === "string") : null;
+  }
+  return { sdk, execute, dueReminders };
 }

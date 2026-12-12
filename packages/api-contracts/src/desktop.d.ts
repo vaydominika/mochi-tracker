@@ -15,7 +15,7 @@ export interface DesktopPreferences { timezone: string; weekStart: 0 | 1; dateFo
 export interface DesktopSettings extends DesktopPreferences { showMascot: boolean; appearance: "system" | "light" | "dark"; showLevel: boolean; onboardingCompletedAt: string; }
 export type DesktopAccountCommand =
   | { action: "tasks"; command: import("./tasks").TaskCommand }
-  | { action: "get" | "get-settings" | "start-google-sign-in" | "sign-out" }
+  | { action: "get" | "get-settings" | "start-google-sign-in" | "sign-out" | "test-notification" }
   | { action: "save-settings"; preferences: DesktopPreferences }
   | { action: "sign-up"; name: string; email: string; password: string }
   | { action: "sign-in"; email: string; password: string }

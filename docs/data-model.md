@@ -37,6 +37,19 @@ Task/category references use a composite `(categoryId,userId)` FK, so supplying 
 
 Edits update the task and pending one-off occurrence atomically, preserving occurrence ID. Archive/restore changes visibility without deleting either. Stale writes return a conflict before changing data. Owner-row mutation locks serialize receipt claims and resource-limit checks. Permanent deletion, explicitly approved in DEC-41, physically removes the task and cascades its occurrence/history; shared category definitions remain. The matching creation receipt is reduced to a content-free tombstone: resourceId is null and digest is replaced with `deleted`, preventing late retries from recreating deleted content. Receipt cleanup/retention remains operations work; no receipt endpoint exposes it.
 
+## Implemented little helpers (2026-12-12)
+
+Additive migration `20261212001400_little_helpers` implements:
+
+| Model | Invariants |
+|---|---|
+| Task.reminders | Up to three offsets in minutes before each occurrence is due, from 0, 5, 10, 15, 30, 60, 120, 1440 (database check); empty when the task has no date |
+| TaskStep | Composite `(taskId,userId)` owner FK with cascade; title, done and position; at most 30 per task (API) |
+| Sticky | Owner FK with cascade; text up to 2,000 characters, colour lemon/sakura/matcha/taro (check), optimistic version; creation receipts in TaskCommandReceipt |
+| PushDevice | Owner FK with cascade; unique push endpoint (HTTPS), its keys and a label; at most 20 per owner; re-subscribing in another account moves the device |
+| ReminderDelivery | Occurrence FK with cascade; unique `(occurrenceId,minutesBefore,channel)` where channel is `push:<device>` or `desktop:<device id>`; pruned after 30 days |
+| PushKeys | A single row (check) holding the server's generated VAPID keys when none are configured |
+
 ## Proposed domain accounts and ownership
 
 | Entity | Key fields / intent |

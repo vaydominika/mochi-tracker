@@ -5,8 +5,11 @@ import { pathToFileURL } from "node:url";
 import type { DesktopRuntime } from "@mochi/api-contracts/desktop";
 import { apiBaseUrl, DEVELOPMENT_RENDERER, isTrustedRenderer, parseAccountCommand, rendererCsp, rendererFile } from "./security.cjs";
 import { AUTH_CHANNEL, createDesktopAccounts } from "./accounts.cjs";
+import { startDesktopReminders } from "./reminders.cjs";
 
 app.setName("Mochi");
+// Windows shows notifications only for an app with its own id.
+if (process.platform === "win32") { app.setAppUserModelId("com.mochitracker.app"); }
 if (process.env.MOCHI_SMOKE_TEST === "1" && process.env.MOCHI_SMOKE_USER_DATA) { app.setPath("userData", process.env.MOCHI_SMOKE_USER_DATA); }
 
 // Protocol callbacks launch a second process on Windows. Claim the instance
@@ -102,6 +105,7 @@ async function openWindow(): Promise<void> {
   mainWindow.webContents.on("will-attach-webview", (event) => { event.preventDefault(); });
   mainWindow.on("closed", () => { mainWindow = null; });
   await mainWindow.loadURL(development ? DEVELOPMENT_RENDERER : "mochi://app/");
+  if (process.env.MOCHI_SMOKE_TEST !== "1") { startDesktopReminders((id) => desktopAccounts.dueReminders(id), () => mainWindow); }
 }
 
 if (primaryInstance) {
