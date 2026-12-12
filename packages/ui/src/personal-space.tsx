@@ -8,6 +8,7 @@ import { HeaderAccount } from "./header-account";
 import { Button } from "./components/button";
 import { PreferenceSelect, TimezonePicker } from "./components/preference-picker";
 import { CalendarScreen } from "./calendar-screen";
+import { RoutinesScreen } from "./routines-screen";
 import { TasksScreen } from "./tasks-screen";
 import { MyDayScreen } from "./my-day";
 import { applyLook } from "./look";
@@ -109,14 +110,15 @@ export function PreferencesPanel({ client, onHome }: { client: AccountClient; on
     : <SettingsFeedback retry={retry} failed={state.status === "error"} />;
 }
 
-export function PersonalSpace({ client, user, view, apiBaseUrl, onSettings, onHome, onTasks, onCalendar }: {
+export function PersonalSpace({ client, user, view, apiBaseUrl, onSettings, onHome, onTasks, onCalendar, onRoutines }: {
   client: AccountClient; user: AccountUser; apiBaseUrl: string;
-  view: "home" | "tasks" | "calendar"; onSettings: () => void; onHome: () => void; onTasks: () => void; onCalendar: () => void;
+  view: "home" | "tasks" | "calendar" | "routines"; onSettings: () => void; onHome: () => void; onTasks: () => void; onCalendar: () => void; onRoutines: () => void;
 }) {
   const { state, save, retry } = useSettings(client);
 
   if (state.status === "ready" && state.settings) {
-    const places = { onSettings, onHome, onTasks, onCalendar };
+    const places = { onSettings, onHome, onTasks, onCalendar, onRoutines };
+    if (view === "routines") { return <RoutinesScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} {...places} />; }
     if (view === "calendar") { return <CalendarScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} {...places} />; }
     return view === "tasks" ? <TasksScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} {...places} /> : <MyDayScreen client={client} user={user} preferences={state.settings} apiBaseUrl={apiBaseUrl} {...places} />;
   }

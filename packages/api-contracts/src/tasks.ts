@@ -62,6 +62,16 @@ export const taskQuerySchema = z.object({
 }).strict();
 export type TaskQuery = z.infer<typeof taskQuerySchema>;
 export const myDayLimit = 100;
+// Routines: repeating tasks with what comes next and how recent ones went.
+// History is newest first: done, skipped, or still waiting after its day.
+export const routineLimit = 500;
+export const routineHistoryLength = 10;
+export const routineSchema = z.object({
+  task: taskSchema, next: z.array(z.iso.date()).max(3),
+  history: z.array(z.object({ date: z.iso.date(), status: z.enum(["completed", "skipped", "waiting"]) }).strict()).max(routineHistoryLength),
+  lastDone: z.iso.datetime().nullable(), doneLast30: z.number().int().nonnegative(),
+}).strict();
+export type Routine = z.infer<typeof routineSchema>;
 // "Coming up" on My Day: how far ahead it looks and how many rows it shows.
 export const upcomingDays = 6;
 export const upcomingLimit = 5;
@@ -91,6 +101,8 @@ export const taskCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("create-event"), commandId: z.uuid(), draft: eventDraftSchema }).strict(),
   z.object({ kind: z.literal("update-event"), ...identity, draft: eventDraftSchema }).strict(),
   z.object({ kind: z.literal("delete-event"), ...identity }).strict(),
+  // Every active repeating task, with its next dates and recent history.
+  z.object({ kind: z.literal("list-routines") }).strict(),
 ]);
 export type TaskCommand = z.infer<typeof taskCommandSchema>;
 export const taskResultSchema = z.discriminatedUnion("kind", [
@@ -107,6 +119,7 @@ export const taskResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("calendar"), from: z.iso.date(), to: z.iso.date(), timezone: z.string(), events: z.array(eventSchema).max(calendarEventLimit),
     tasks: z.array(taskSchema).max(2000), planned: z.array(plannedRepeatSchema).max(5000) }).strict(),
   z.object({ kind: z.literal("event"), event: eventSchema }).strict(),
+  z.object({ kind: z.literal("routines"), date: z.iso.date(), routines: z.array(routineSchema).max(routineLimit) }).strict(),
 ]);
 export type TaskResult = z.infer<typeof taskResultSchema>;
 export type MyDay = Extract<TaskResult, { kind: "my-day" }>;

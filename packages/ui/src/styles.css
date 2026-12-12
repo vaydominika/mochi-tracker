@@ -549,7 +549,7 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
   .app-shell .workspace { display: block; padding-bottom: 104px; }
   .app-shell .workspace-rail { position: fixed; top: auto; left: 12px; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 20; height: 72px; padding: 0 8px; flex-direction: row; align-items: center; justify-content: space-around; gap: 4px; border-radius: 28px; background: var(--surface); box-shadow: 0 8px 28px light-dark(rgb(184 73 111 / 0.12), rgb(0 0 0 / 0.35)); display: flex; }
   .app-shell .workspace-rail .rail-brand, .app-shell .rail-account { display: none; }
-  .app-shell .workspace-rail > .rail-current, .app-shell .workspace-rail > .workspace-nav-item { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 6px 14px; border-radius: 20px; font-size: 12px; }
+  .app-shell .workspace-rail > .rail-current, .app-shell .workspace-rail > .workspace-nav-item { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 6px clamp(6px, 2.5vw, 14px); border-radius: 20px; font-size: 12px; white-space: nowrap; }
   .app-shell .workspace-rail > .workspace-nav-item { color: var(--muted-foreground); }
   .app-shell .rail-settings-tab { display: flex; }
   .app-shell .rail-icon { width: 22px; height: 22px; }
@@ -645,3 +645,25 @@ h1, h2 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; }
   .wide-only { display: none; }
   .narrow-only { display: inline; }
 }
+
+/* Routines: one soft card per repeating task, with what comes next and a row
+   of little dots for how the recent ones went. */
+.routine-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; padding: 0; margin: 0; list-style: none; }
+.routine-card { display: grid; gap: 12px; padding: 18px 20px; border-radius: 28px; background: var(--surface); box-shadow: var(--shadow-soft); }
+.routine-head { display: flex; align-items: flex-start; gap: 12px; }
+.routine-head .task-check { margin: -8px -6px -8px -8px; }
+.routine-title { flex: 1; min-width: 0; }
+.routine-title h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.routine-title .task-title { overflow-wrap: anywhere; }
+.routine-card.is-done .routine-title .task-title { color: var(--success); text-decoration: line-through; }
+.routine-rule { margin: 2px 0 0; font-size: 13px; font-weight: 700; color: var(--taro-foreground); }
+.routine-facts { display: grid; gap: 6px; margin: 0; padding: 12px 14px; border-radius: 18px; background: var(--background); font-size: 14px; }
+.routine-facts > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; }
+.routine-facts dt { font-size: 12px; font-weight: 800; color: var(--muted-foreground); text-transform: uppercase; letter-spacing: 0.04em; }
+.routine-facts dd { margin: 0; overflow-wrap: anywhere; }
+.routine-history { display: inline-flex; flex-wrap: wrap; gap: 5px; vertical-align: middle; }
+.routine-dot { width: 12px; height: 12px; border-radius: 999px; }
+.routine-dot.is-completed { background: var(--mochi-leaf); }
+.routine-dot.is-skipped { border: 2px solid var(--accent); background: transparent; }
+.routine-dot.is-waiting { background: var(--warning-surface); border: 2px solid var(--warning); }
+@media (max-width: 480px) { .routine-list { grid-template-columns: minmax(0, 1fr); } }

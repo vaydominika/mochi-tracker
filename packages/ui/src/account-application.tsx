@@ -12,7 +12,7 @@ import { PersonalSpace, PreferencesPanel } from "./personal-space";
 import { LookPanel } from "./look-panel";
 import { applyLook, restoreLook } from "./look";
 
-type Mode = "sign-in" | "sign-up" | "forgot" | "reset" | "verify" | "account" | "home" | "tasks" | "calendar";
+type Mode = "sign-in" | "sign-up" | "forgot" | "reset" | "verify" | "account" | "home" | "tasks" | "calendar" | "routines";
 
 function Field({ label, ...props }: ComponentProps<"input"> & { label: string }) {
   const id = useId();
@@ -100,13 +100,13 @@ export function AccountApplication({ client, apiBaseUrl = "", manageAccount = fa
     await client.signOut(); applyLook(null); accountRequest.current++; accountIdentity.current = null; setUser(null); navigate("sign-in");
   }
 
-  if (!loading && user && (mode === "home" || mode === "tasks" || mode === "calendar")) {
-    return <PersonalSpace key={user.id} client={client} user={user} view={mode} apiBaseUrl={apiBaseUrl} onSettings={() => { navigate("account"); }} onHome={() => { navigate("home"); }} onTasks={() => { navigate("tasks"); }} onCalendar={() => { navigate("calendar"); }} />;
+  if (!loading && user && (mode === "home" || mode === "tasks" || mode === "calendar" || mode === "routines")) {
+    return <PersonalSpace key={user.id} client={client} user={user} view={mode} apiBaseUrl={apiBaseUrl} onSettings={() => { navigate("account"); }} onHome={() => { navigate("home"); }} onTasks={() => { navigate("tasks"); }} onCalendar={() => { navigate("calendar"); }} onRoutines={() => { navigate("routines"); }} />;
   }
 
   const headings: Record<Mode, string> = {
     "sign-in": "Welcome back.", "sign-up": "Make yourself at home.", forgot: "A fresh start.",
-    reset: "Choose a new password.", verify: "Confirm your email.", account: "Settings", home: "My Day", tasks: "Tasks", calendar: "Calendar",
+    reset: "Choose a new password.", verify: "Confirm your email.", account: "Settings", home: "My Day", tasks: "Tasks", calendar: "Calendar", routines: "Routines",
   };
 
   const status = <>

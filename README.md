@@ -38,6 +38,7 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - "Any day this week" or "any day this month" for the flexible ones.
 - An optional end date, and a **Let missed ones go** choice so a busy week does not pile up.
 - Skip a single time without touching the rest.
+- A **Routines** page gathers every repeating task in one place: its rule, the next three dates, a row of little dots for how the last ten went (done, skipped or still waiting), when you last did it and how often in the past 30 days. Tick it off or tweak it right there.
 
 ### 📅 Calendar
 - A whole month of soft little day tiles, starting on your chosen first day of the week, with **Today** and arrows to wander.

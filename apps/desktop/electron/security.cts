@@ -17,7 +17,7 @@ export function parseAccountCommand(input: unknown): DesktopAccountCommand {
         "list-tasks": ["kind", "query"], "get-task": ["kind", "id"], "create-task": ["kind", "commandId", "draft"],
         "update-task": ["kind", "id", "version", "draft"], "archive-task": ["kind", "id", "version", "archived"], "complete-task": ["kind", "id", "occurrenceId", "completed"], "skip-task": ["kind", "id", "occurrenceId"],
         "delete-task": ["kind", "id", "version"], "list-categories": ["kind"], "my-day": ["kind"], "reschedule-task": ["kind", "id", "version", "dueDate"], "create-category": ["kind", "commandId", "draft"], "update-category": ["kind", "id", "version", "draft"],
-        "calendar": ["kind", "from", "to"], "create-event": ["kind", "commandId", "draft"], "update-event": ["kind", "id", "version", "draft"], "delete-event": ["kind", "id", "version"],
+        "calendar": ["kind", "from", "to"], "create-event": ["kind", "commandId", "draft"], "update-event": ["kind", "id", "version", "draft"], "delete-event": ["kind", "id", "version"], "list-routines": ["kind"],
       };
       const allowed = typeof input.kind === "string" ? fields[input.kind] : undefined;
       if (!allowed || Object.keys(input).some((key) => !allowed.includes(key))) { break; }
