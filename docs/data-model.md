@@ -14,7 +14,7 @@ CORE-01 established an empty PostgreSQL baseline. Additive migration `2026112900
 | Verification | Library reset and Electron exchange values with identifier/expiry indexes; sensitive server-only data |
 | RateLimit | Unique key, count and BigInt millisecond timestamp; database-backed library auth throttling |
 | AuthEmailLink | SHA-256 digest only, owner FK, expiry and nullable usedAt; conditional atomic claim prevents email-token replay |
-| UserSettings | CORE-03: owner `userId` is the PK and cascading User FK; timezone, weekStart (0=Sunday/1=Monday), dateFormat, showMascot (default true, PLT-06), appearance (`system`/`light`/`dark`, default `system`, SYS-06), onboardingCompletedAt and updatedAt; no row until first save/skip |
+| UserSettings | CORE-03: owner `userId` is the PK and cascading User FK; timezone, weekStart (0=Sunday/1=Monday), dateFormat, showMascot (default true, PLT-06), appearance (`system`/`light`/`dark`, default `system`, SYS-06), points (from finished tasks, never negative) and showLevel (default true), onboardingCompletedAt and updatedAt; no row until first save/skip |
 
 Additive migration `20261129000300_settings` creates only `UserSettings`; existing account rows and migrations are preserved. Named timezones are validated/canonicalized with Intl at the server boundary. SQL checks constrain week start, date format and timezone length. GET does not create a row. PUT validates the complete preference set and atomically upserts only the verified session owner; repeated saves preserve the initial completion timestamp. Responses omit owner IDs/internal update timestamps. Failed saves do not complete setup. Concurrent full saves use last-write-wins; live updates/conflict UI remain SYNC-01 scope. Changing settings does not rewrite historical records or implement recurrence policy.
 
@@ -28,7 +28,7 @@ Additive migration `20261129000400_tasks` implements:
 |---|---|
 | Category | Owner FK, UUID id, bounded name, palette colour/icon, optimistic version; `(id,userId)` unique |
 | Task | Owner FK, title, notes, priority and derived priorityRank, optional category, version, archivedAt, createdAt/updatedAt; `(id,userId)` unique |
-| TaskOccurrence | Composite `(taskId,userId)` owner FK with cascade; unique `(taskId,nominalKey)`; one `once` occurrence per current one-off task, including undated tasks; status is pending or completed, with completedAt present exactly when completed (migration `20261210000500_task_completion`) |
+| TaskOccurrence | Composite `(taskId,userId)` owner FK with cascade; unique `(taskId,nominalKey)`; one `once` occurrence per current one-off task, including undated tasks; status is pending or completed, with completedAt present exactly when completed (migration `20261210000500_task_completion`); points holds what its completion earned, so an undo takes back exactly that (migration `20261212001300_points_and_levels`) |
 | TaskCommandReceipt | Owner/command UUID composite PK, action kind, input digest and resource ID; transactionally prevents duplicate task/category creation |
 
 Task/category references use a composite `(categoryId,userId)` FK, so supplying another user's category cannot create a cross-owner relation even through a direct SQL write. Application queries independently derive the owner from the verified session. Category deletion is not exposed; its FK is restrictive. Future account lifecycle deletion must remove tasks before categories, as well as reconciling verification/jobs/integrations.

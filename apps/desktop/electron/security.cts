@@ -37,17 +37,19 @@ export function parseAccountCommand(input: unknown): DesktopAccountCommand {
       if (exact("preferences") && preferences && typeof preferences === "object" && !Array.isArray(preferences)) {
         const fields = preferences as Record<string, unknown>;
         const keys = Object.keys(fields);
-        if (["timezone", "weekStart", "dateFormat"].every((key) => keys.includes(key)) && keys.every((key) => ["timezone", "weekStart", "dateFormat", "showMascot", "appearance"].includes(key)) &&
+        if (["timezone", "weekStart", "dateFormat"].every((key) => keys.includes(key)) && keys.every((key) => ["timezone", "weekStart", "dateFormat", "showMascot", "appearance", "showLevel"].includes(key)) &&
           typeof fields.timezone === "string" && fields.timezone.length > 0 && fields.timezone.length <= 100 &&
           (fields.weekStart === 0 || fields.weekStart === 1) &&
           (fields.dateFormat === "DD/MM/YYYY" || fields.dateFormat === "MM/DD/YYYY" || fields.dateFormat === "YYYY-MM-DD") &&
           (fields.showMascot === undefined || typeof fields.showMascot === "boolean") &&
-          (fields.appearance === undefined || fields.appearance === "system" || fields.appearance === "light" || fields.appearance === "dark")) {
+          (fields.appearance === undefined || fields.appearance === "system" || fields.appearance === "light" || fields.appearance === "dark") &&
+          (fields.showLevel === undefined || typeof fields.showLevel === "boolean")) {
           // Transport bounds only; the server owns timezone/domain validation.
           return { action: "save-settings", preferences: {
             timezone: fields.timezone, weekStart: fields.weekStart, dateFormat: fields.dateFormat,
             ...(fields.showMascot === undefined ? {} : { showMascot: fields.showMascot }),
             ...(fields.appearance === undefined ? {} : { appearance: fields.appearance }),
+            ...(fields.showLevel === undefined ? {} : { showLevel: fields.showLevel }),
           } };
         }
       }

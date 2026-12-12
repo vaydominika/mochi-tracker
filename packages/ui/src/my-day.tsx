@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { formatPreferenceDate, formatPreferenceTime, TaskActionError, type AccountClient, type AccountUser, type MyDay, type Preferences, type TaskCommand, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
+import { formatPreferenceDate, formatPreferenceTime, levelProgress, TaskActionError, type Progress, type AccountClient, type AccountUser, type MyDay, type Preferences, type TaskCommand, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { FoundationScreen } from "./foundation-screen";
 import { Button } from "./components/button";
 import { Mochi, type MochiMood } from "./mascot";
@@ -55,6 +55,20 @@ function RepeatMark({ task }: { task: TaskRecord }) {
 }
 function firstName(name: string) {
   return name.trim().split(/\s+/)[0] ?? name;
+}
+
+/** The level, shown quietly under the greeting: a star, the level and a small bar. */
+function LevelChip({ progress }: { progress: Progress }) {
+  const { level, into, needed } = levelProgress(progress.points);
+  return <div className="level-chip">
+    <span className="level-star" aria-hidden="true">★</span>
+    <strong>Level {level}</strong>
+    <span className="level-bar" role="progressbar" aria-label={`Points towards level ${level + 1}`} aria-valuemin={0} aria-valuemax={needed} aria-valuenow={into} aria-valuetext={`${into} of ${needed} points`}>
+      {/* A new level starts a fresh bar rather than sliding back. */}
+      <span key={level} style={{ width: `${Math.round(into * 100 / needed)}%` }} />
+    </span>
+    <span className="level-points">{into}/{needed}</span>
+  </div>;
 }
 
 function Check({ task, busy, onToggle }: { task: TaskRecord; busy: boolean; onToggle: (task: TaskRecord, completed: boolean) => void }) {
@@ -129,7 +143,12 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
   async function complete(task: TaskRecord, completed: boolean) {
     const result = await perform({ kind: "complete-task", id: task.id, occurrenceId: task.occurrence.id, completed });
     if (result?.kind !== "task") { return; }
-    setMessage(completed ? `Yay! “${task.title}” is done.` : `“${task.title}” is back on your list.`);
+    // A level up gets a little extra cheer, unless the level is hidden.
+    const before = day ? levelProgress(day.progress.points).level : 1;
+    const progress = result.progress;
+    const levelUp = completed && progress?.showLevel && levelProgress(progress.points).level > before ? levelProgress(progress.points).level : null;
+    if (progress) { setDay((current) => current && { ...current, progress }); }
+    setMessage(completed ? `Yay! “${task.title}” is done.${levelUp ? ` You reached level ${levelUp}!` : ""}` : `“${task.title}” is back on your list.`);
     setUndo(completed ? result.task : null); setCheer(completed);
     // Replace the row in place so keyboard focus stays on its checkbox.
     replace(result.task);
@@ -204,6 +223,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
         <div>
           <p className="day-date">{weekday}, <time dateTime={dateNow}>{formatPreferenceDate(now, preferences)}</time></p>
           <h1>{greeting(hour)}, {firstName(user.name)}</h1>
+          {day?.progress.showLevel && <LevelChip progress={day.progress} />}
         </div>
         {day && <div className="my-day-mochi"><p className="mochi-bubble">{bubble}</p><Mochi mood={mood} size={72} /></div>}
       </div>

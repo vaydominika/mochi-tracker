@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalTimezone } from "./preferences";
+import { progressSchema } from "./progress";
 import { calendarDateSchema, eventDraftSchema, eventOccurrenceSchema, eventSchema, plannedRepeatSchema, calendarEventLimit } from "./calendar";
 
 export const categoryColors = ["matcha", "sakura", "taro", "sesame"] as const;
@@ -121,14 +122,16 @@ export const taskCommandSchema = z.discriminatedUnion("kind", [
 export type TaskCommand = z.infer<typeof taskCommandSchema>;
 export const taskResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("tasks"), tasks: z.array(taskSchema).max(30), total: z.number().int().nonnegative(), page: z.number().int(), pageSize: z.literal(30) }).strict(),
-  z.object({ kind: z.literal("task"), task: taskSchema }).strict(),
+  // Completing or undoing a task also reports the points total, so a level up can be cheered.
+  z.object({ kind: z.literal("task"), task: taskSchema, progress: progressSchema.optional() }).strict(),
   z.object({ kind: z.literal("categories"), categories: z.array(categorySchema).max(200) }).strict(),
   z.object({ kind: z.literal("category"), category: categorySchema }).strict(),
   z.object({ kind: z.literal("deleted") }).strict(),
   // flexible holds weekly/monthly repeats that can be done any day of the current period.
   // upcoming holds a peek at the next six days: one row per task, daily repeats left out.
   z.object({ kind: z.literal("my-day"), date: z.iso.date(), timezone: z.string(), today: z.array(taskSchema).max(myDayLimit), overdue: z.array(taskSchema).max(myDayLimit), overdueTotal: z.number().int().nonnegative(), flexible: z.array(taskSchema).max(myDayLimit),
-    upcoming: z.array(taskSchema).max(upcomingLimit), upcomingTotal: z.number().int().nonnegative(), upcomingEvents: z.array(eventSchema).max(upcomingLimit) }).strict(),
+    upcoming: z.array(taskSchema).max(upcomingLimit), upcomingTotal: z.number().int().nonnegative(), upcomingEvents: z.array(eventSchema).max(upcomingLimit),
+    progress: progressSchema }).strict(),
   // tasks are the occurrences in the range (done ones too); planned are repeats not made yet.
   z.object({ kind: z.literal("calendar"), from: z.iso.date(), to: z.iso.date(), timezone: z.string(), events: z.array(eventSchema).max(calendarEventLimit),
     tasks: z.array(taskSchema).max(2000), planned: z.array(plannedRepeatSchema).max(5000) }).strict(),
