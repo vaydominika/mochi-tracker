@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getDatabase, type Prisma } from "@mochi/db";
 import { Temporal } from "@js-temporal/polyfill";
-import { calendarEventLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
+import { calendarEventLimit, routineHistoryLength, routineLimit, type Routine, canonicalTimezone, myDayLimit, upcomingDays, upcomingLimit, validCalendarRange, type PlannedRepeat, taskResultSchema, type RepeatFrequency, type TaskCommand, type TaskDraft, type TaskQuery, type TaskRecord, type TaskResult } from "@mochi/api-contracts";
 import { taskDue } from "./task-due";
 import { compareSoonest } from "./task-order";
 import { plannedSlots, slotDueAt, slotsBetween, type RepeatPlan } from "./recurrence";
@@ -179,7 +179,17 @@ export async function executeTaskCommand(userId: string, command: TaskCommand): 
         const tasks = ranked.slice(query.page * 30, query.page * 30 + 30);
         return { kind: "tasks", tasks, total: ranked.length, page: query.page, pageSize: 30 };
       }
-      const orderBy: Prisma.TaskOrderByWithRelationInput[] = query.sort === "title" ? [{ title: "asc" }, { id: "asc" }] : query.sort === "priority" ? [{ priorityRank: "desc" }, { createdAt: "desc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "asc" }];
+      const orderings: Record<Exclude<TaskQuery["sort"], "soonest">, Prisma.TaskOrderByWithRelationInput[]> = {
+        newest: [{ createdAt: "desc" }, { id: "asc" }],
+        oldest: [{ createdAt: "asc" }, { id: "asc" }],
+        priority: [{ priorityRank: "desc" }, { createdAt: "desc" }, { id: "asc" }],
+        title: [{ title: "asc" }, { id: "asc" }],
+        // Tasks without a category come after every category (PostgreSQL puts
+        // NULL last when sorting upwards).
+        category: [{ category: { name: "asc" } }, { title: "asc" }, { id: "asc" }],
+        changed: [{ updatedAt: "desc" }, { id: "asc" }],
+      };
+      const orderBy = orderings[query.sort];
       const [tasks, total] = await Promise.all([tx.task.findMany({ where, select: taskSelect(), orderBy, take: 30, skip: query.page * 30 }), tx.task.count({ where })]);
       const records: TaskRecord[] = [];
       for (const task of tasks) { records.push(await present(tx, task)); }

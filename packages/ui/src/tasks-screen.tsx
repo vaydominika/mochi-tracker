@@ -11,8 +11,8 @@ import { repeatLabel } from "./repeat";
 
 type TaskUndo = { kind: "archive" | "complete" | "skip"; task: TaskRecord };
 type TaskDialog = { kind: "edit"; task: TaskRecord | null; commandId: string } | { kind: "delete"; task: TaskRecord } | { kind: "categories" };
-const sortLabels: Record<TaskQuery["sort"], string> = { soonest: "soonest first", newest: "newest first", priority: "important first", title: "A to Z" };
-const nextSort: Record<TaskQuery["sort"], TaskQuery["sort"]> = { soonest: "newest", newest: "priority", priority: "title", title: "soonest" };
+const sortLabels: Record<TaskQuery["sort"], string> = { soonest: "Soonest first", priority: "Important first", title: "A to Z", category: "By category", newest: "Newest first", oldest: "Oldest first", changed: "Recently changed" };
+const sortOrder: TaskQuery["sort"][] = ["soonest", "priority", "title", "category", "newest", "oldest", "changed"];
 function todayIn(timezone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
@@ -138,7 +138,15 @@ export function TasksScreen({ client, user, preferences, apiBaseUrl, onSettings,
         <button type="button" className={`filter-chip filter-plain${query.schedule === "dated" ? " is-on" : ""}`} aria-pressed={query.schedule === "dated"} onClick={() => { changeQuery({ ...query, schedule: query.schedule === "dated" ? "all" : "dated", page: 0 }); }}>Has a date</button>
         {!query.archived && <button type="button" className={`filter-chip filter-plain${query.status === "pending" ? " is-on" : ""}`} aria-pressed={query.status === "pending"} onClick={() => { changeQuery({ ...query, status: query.status === "pending" ? "all" : "pending", page: 0 }); }}>Hide done</button>}
         <span className="task-chips-spacer" />
-        <button type="button" className="sort-button" onClick={() => { changeQuery({ ...query, sort: nextSort[query.sort], page: 0 }); }}>Sort: {sortLabels[query.sort]}</button>
+        <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Trigger className="sort-button">Sort: {sortLabels[query.sort].toLowerCase()}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" /></svg></DropdownMenu.Trigger>
+          <DropdownMenu.Portal><DropdownMenu.Content className="task-menu" align="end" sideOffset={4}>
+            <DropdownMenu.Label className="task-menu-label">Sort tasks</DropdownMenu.Label>
+            <DropdownMenu.RadioGroup value={query.sort} onValueChange={(value) => { changeQuery({ ...query, sort: value as TaskQuery["sort"], page: 0 }); }}>
+              {sortOrder.map((sort) => <DropdownMenu.RadioItem key={sort} value={sort} className="task-menu-item">{sortLabels[sort]}<DropdownMenu.ItemIndicator className="task-menu-check"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12.5l4 4 8-9" /></svg></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>)}
+            </DropdownMenu.RadioGroup>
+          </DropdownMenu.Content></DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </div>
       {message && !dialog && <p className={`account-message${cheer ? " task-cheer" : ""}`} role="status">{cheer && <Mochi mood="cheer" size={44} />}<span>{message} {undo && <button className="inline-action" disabled={busy} onClick={() => { void (undo.kind === "archive" ? archive(undo.task, false) : complete(undo.task, false)); }}>{undo.kind === "archive" ? "Undo archive" : "Undo"}</button>}</span></p>}
       {error && !dialog && <p className="account-error" role="alert">{error}</p>}
