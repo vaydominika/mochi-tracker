@@ -74,6 +74,8 @@ DEC-35: preserve whether an occurrence is timed, all-day/date-only, flexible-per
 | CalendarConnection | id, userId, provider, externalAccountId, encrypted credential reference, status, lastSuccessfulSyncAt |
 | Calendar | id, userId, connectionId?, externalCalendarId?, name, color, visible, accessMode |
 | CalendarEvent | id, userId, calendarId, title, notes?, start/end instant or all-day date range, timezone?, series metadata?, version, deletedAt? |
+
+Implemented locally (proposed CAL-CORE slice, migration `20261211000800_calendar_events`): `CalendarEvent` with id, userId (cascade), title, notes, allDay, startDate and lastDate (first and last local days covered, both inclusive, in the event's own timezone), startTime/endTime and startAt/endAt for timed events, timezone, version and timestamps. Database checks keep the range forwards and all-day/timed fields consistent. There is no Calendar or connection table yet: every event belongs to the owner's one local calendar, has no series, and deletion is physical with a content-free creation-receipt tombstone (the same rule as tasks).
 | ExternalEventLink | id, userId, calendarId, localEventId, providerEventId / recurrence instance key, etag/version, lastSynced snapshot/hash, exportOrigin |
 | SyncState | id, userId, calendarId, cursor/token, lastSync, error state, retryAt |
 | TaskEventLink | id, userId, occurrenceId, eventId, export policy |

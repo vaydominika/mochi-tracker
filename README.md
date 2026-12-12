@@ -24,7 +24,7 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - **Still waiting** for the things that slipped past their day, each with a kind **Do today** button.
 - **Quick add** for anything you think of right there and then.
 - Cards for the flexible repeats you can do *whenever* this week or month.
-- **Coming up**, a little peek at the next six days (daily repeats left out, so the rarer things stand out).
+- **Coming up**, a little peek at today's events and the next six days (daily repeats left out, so the rarer things stand out).
 
 ### 📝 Tasks
 - Add a task with just a title, or give it a date, a time, notes, a priority and a category.
@@ -38,6 +38,12 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - "Any day this week" or "any day this month" for the flexible ones.
 - An optional end date, and a **Let missed ones go** choice so a busy week does not pile up.
 - Skip a single time without touching the rest.
+
+### 📅 Calendar
+- A whole month of soft little day tiles, starting on your chosen first day of the week, with **Today** and arrows to wander.
+- Add your own **events**: timed (even past midnight) or all day, one day or several, with notes.
+- Your **tasks sit on their days** too, and you can tick them off right there. Repeats that are not made yet show up as planned.
+- Events still to come today and this week appear in My Day's **Coming up** card.
 
 ### 🎀 Make it yours
 - **Timezone, week start and date format**, chosen once and used on every device you sign in on.

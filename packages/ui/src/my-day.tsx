@@ -64,9 +64,9 @@ function Check({ task, busy, onToggle }: { task: TaskRecord; busy: boolean; onTo
   </button>;
 }
 
-export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings, onTasks }: {
+export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings, onTasks, onCalendar }: {
   client: AccountClient; user: AccountUser; preferences: Preferences; apiBaseUrl: string;
-  onSettings: () => void; onTasks: () => void;
+  onSettings: () => void; onTasks: () => void; onCalendar?: () => void;
 }) {
   const [day, setDay] = useState<MyDay | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,6 +166,22 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
   const waiting = overdue.filter((task) => task.occurrence.status === "pending").length;
   const flexible = day?.flexible ?? [];
   const upcoming = day?.upcoming ?? [];
+  // Coming up mixes the next few days' tasks with events still to come, soonest
+  // first. Today's events show their time; later days show the weekday.
+  const comingUp = day ? [
+    ...upcoming.map((task) => {
+      const time = task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : null;
+      const tomorrow = daysBetween(day.date, task.occurrence.dueDate!) === 1;
+      return { key: task.occurrence.id, date: task.occurrence.dueDate!, order: task.occurrence.dueAt ?? "~", label: tomorrow ? "Tmrw" : weekdayLabel(task.occurrence.dueDate!), spoken: tomorrow ? "tomorrow" : "", text: `${task.title}${time ? `, ${time}` : ""}`, task };
+    }),
+    ...day.upcomingEvents.map((event) => {
+      const date = event.startDate < day.date ? day.date : event.startDate;
+      const isToday = date === day.date;
+      const tomorrow = daysBetween(day.date, date) === 1;
+      const time = event.allDay ? null : event.startDate === date ? event.startTime : null;
+      return { key: event.id, date, order: event.startAt ?? "", label: isToday ? (time ?? "Today") : tomorrow ? "Tmrw" : weekdayLabel(date), spoken: tomorrow ? "tomorrow" : isToday && time ? "today" : "", text: `${event.title}${!isToday && time ? `, ${time}` : ""}`, task: null };
+    }),
+  ].sort((left, right) => left.date.localeCompare(right.date) || (left.order < right.order ? -1 : left.order > right.order ? 1 : 0)).slice(0, 5) : [];
   const thisWeek = flexible.filter((task) => task.repeat?.frequency === "weekly");
   const thisMonth = flexible.filter((task) => task.repeat?.frequency !== "weekly");
   const hour = localHour(now, preferences.timezone);
@@ -182,7 +198,7 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
   const ring = 2 * Math.PI * 30;
   const groups = parts.map((group) => ({ ...group, tasks: today.filter((task) => partOfDay(task, preferences.timezone) === group.part) })).filter((group) => group.tasks.length > 0);
 
-  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="home" onTasks={onTasks}>
+  return <FoundationScreen apiBaseUrl={apiBaseUrl} accountName={user.name} onSettings={onSettings} preferences={preferences} activeView="home" onTasks={onTasks} onCalendar={onCalendar}>
     <main id="main-content" className="day-view my-day">
       <div className="my-day-heading">
         <div>
@@ -265,18 +281,14 @@ export function MyDayScreen({ client, user, preferences, apiBaseUrl, onSettings,
               </li>;
             })}</ul>
           </section>)}
-          {upcoming.length === 0 ? <p className="day-card phone-only phone-empty-upcoming">Nothing coming up in the next few days.</p> : <section className="day-card day-upcoming" aria-labelledby={`${prefix}-upcoming`}>
+          {comingUp.length === 0 ? <p className="day-card phone-only phone-empty-upcoming">Nothing coming up in the next few days.</p> : <section className="day-card day-upcoming" aria-labelledby={`${prefix}-upcoming`}>
             <h2 id={`${prefix}-upcoming`}>Coming up</h2>
-            <ul>{upcoming.map((task) => {
-              const time = task.occurrence.dueAt ? formatPreferenceTime(new Date(task.occurrence.dueAt), preferences) : null;
-              const tomorrow = daysBetween(day.date, task.occurrence.dueDate!) === 1;
-              return <li key={task.occurrence.id}>
-                <strong><time dateTime={task.occurrence.dueDate!}>{tomorrow ? "Tmrw" : weekdayLabel(task.occurrence.dueDate!)}</time>{tomorrow && <span className="sr-only"> (tomorrow)</span>}</strong>
-                <span>{task.title}{time ? `, ${time}` : ""}</span>
-                <RepeatMark task={task} />
-              </li>;
-            })}</ul>
-            {day.upcomingTotal > upcoming.length && <p className="field-help">And {day.upcomingTotal - upcoming.length} more. <button className="inline-action" onClick={onTasks}>See them all</button></p>}
+            <ul>{comingUp.map((row) => <li key={row.key}>
+              <strong><time dateTime={row.date}>{row.label}</time>{row.spoken && <span className="sr-only"> ({row.spoken})</span>}</strong>
+              <span>{row.text}</span>
+              {row.task && <RepeatMark task={row.task} />}
+            </li>)}</ul>
+            {(day.upcomingTotal > upcoming.length || (onCalendar && day.upcomingEvents.length > 0)) && <p className="field-help">{day.upcomingTotal > upcoming.length ? `And ${day.upcomingTotal - upcoming.length} more. ` : ""}<button className="inline-action" onClick={day.upcomingEvents.length > 0 && onCalendar ? onCalendar : onTasks}>{day.upcomingEvents.length > 0 && onCalendar ? "Open the calendar" : "See them all"}</button></p>}
           </section>}
         </aside>
       </div>}
