@@ -5,7 +5,6 @@ import { createAuthClient } from "better-auth/client";
 import type { BetterAuthClientPlugin } from "better-auth";
 import { electronClient } from "@better-auth/electron/client";
 import type { DesktopAccountCommand, DesktopAccountUser, DesktopAccountResult, DesktopSettings } from "@mochi/api-contracts/desktop";
-import { apiBaseUrl } from "./security.cjs";
 import { showReminder } from "./reminders.cjs";
 
 export const AUTH_CHANNEL = "mochi-auth";
@@ -18,8 +17,7 @@ function accountFailure(error: { code?: string; status?: number }): DesktopAccou
   return { ok: false, message: "Check your details and connection, then try again." };
 }
 
-export function createDesktopAccounts() {
-  const origin = apiBaseUrl(process.env.MOCHI_API_URL, app.isPackaged);
+export function createDesktopAccounts(origin: string) {
   const directory = app.getPath("userData");
   const file = join(directory, "account-session.json");
   let stored: Record<string, unknown> = {};

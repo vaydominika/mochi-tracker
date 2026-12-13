@@ -69,7 +69,7 @@ It is built to be calm rather than pushy. Nothing is ever "overdue" here, only *
 - The desktop app keeps its session in your operating system's encrypted storage.
 
 ### 🌙 Still to come
-External calendars, desktop sticky windows, snoozing reminders, a tray icon, account export and deletion, and signed installers. The [roadmap](docs/roadmap.md) has the full plan.
+External calendars, desktop sticky windows, snoozing reminders, a tray icon, account export and deletion, signed installers and automatic updates. The [roadmap](docs/roadmap.md) has the full plan.
 
 ## 🧁 Getting started
 
@@ -126,7 +126,8 @@ Phones only accept reminders from a website with a secure **https** address, so 
 |---|---|
 | `DATABASE_URL` | How the server reaches PostgreSQL |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | The local Docker database |
-| `MOCHI_API_URL` | Where the desktop app finds the server (HTTPS for distributed builds) |
+| `MOCHI_API_URL` | Where the desktop app finds the server while developing |
+| `MOCHI_SERVER_URL` | The https address built into installers made with `npm run package:desktop` |
 | `BETTER_AUTH_SECRET` | The server's signing secret, at least 32 characters |
 | `BETTER_AUTH_URL` | The website's own address, used in sign-in and email links |
 | `AUTH_TRUSTED_ORIGINS` | Optional extra web addresses to trust, comma separated, no wildcards |
@@ -135,6 +136,9 @@ Phones only accept reminders from a website with a secure **https** address, so 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google sign-in |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional push keys and contact for reminders (made automatically when left out) |
 | `MOCHI_REMINDERS` | Set to `off` to keep a server process from sending reminders |
+
+### Sharing the desktop app
+`npm run package:desktop` makes an installer (Windows .exe, macOS .dmg, Linux AppImage/.deb), and the **desktop installers** workflow on GitHub builds all three. Set `MOCHI_SERVER_URL` to your server's https address so the app knows where to go. The steps, the `server.json` override and what a server needs are in [Desktop installers](docs/desktop-installers.md).
 
 ## 🧪 Checking everything works
 
@@ -156,7 +160,7 @@ npm run test:desktop          # desktop app smoke test
 
 ```text
 apps/web/               Next.js website and the server API
-apps/desktop/           Electron app (main, preload and renderer)
+apps/desktop/           Electron app (main, preload, renderer and installer settings)
 packages/ui/            Shared screens, the Mochi mascot and styles.css design tokens
 packages/api-contracts/ Shared types and validation for the API and desktop bridge
 packages/db/            Prisma schema and migrations (server only)

@@ -1,0 +1,45 @@
+# Installer settings for the Mochi desktop app. scripts/package-desktop.mjs
+# prepares stage/ (bundled code + renderer) before electron-builder runs.
+appId: com.mochitracker.app
+productName: Mochi
+copyright: Copyright © 2026 Vay Dominika
+directories:
+  app: stage
+  buildResources: build
+  output: release
+files:
+  - "**/*"
+asar: true
+# Google sign-in returns to the app through this link scheme.
+protocols:
+  - name: Mochi sign-in
+    schemes: [com.mochitracker.app]
+artifactName: Mochi-${version}-${os}-${arch}.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  shortcutName: Mochi
+  artifactName: Mochi-Setup-${version}.${ext}
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [universal]
+  # Unsigned for now: an ad-hoc signature lets it open on Apple silicon.
+  identity: "-"
+linux:
+  category: Office
+  synopsis: A soft little planner
+  maintainer: Vay Dominika
+  target: [AppImage, deb]
+npmRebuild: false
+publish:
+  provider: github
+  owner: vaydominika
+  repo: mochi-tracker

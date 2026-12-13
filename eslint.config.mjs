@@ -3,7 +3,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/.next/**", "**/generated/**", "**/next-env.d.ts", "test-results/**", "playwright-report/**"],
+    ignores: ["**/dist/**", "**/.next/**", "**/generated/**", "**/next-env.d.ts", "test-results/**", "playwright-report/**", "apps/desktop/stage/**", "apps/desktop/release/**"],
   },
   ...tseslint.configs.recommended,
   {

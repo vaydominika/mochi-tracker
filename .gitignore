@@ -13,3 +13,5 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+apps/desktop/stage/
+apps/desktop/release/

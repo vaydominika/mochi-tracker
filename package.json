@@ -20,6 +20,7 @@
     "build": "npm run db:generate && npm run build --workspace @mochi/web && npm run build --workspace @mochi/desktop",
     "start:web": "npm run start --workspace @mochi/web",
     "start:desktop": "npm run start --workspace @mochi/desktop",
+    "package:desktop": "npm run db:generate && npm run package --workspace @mochi/desktop --",
     "db:up": "docker compose up --detach --wait db mail",
     "db:down": "docker compose stop db mail",
     "db:generate": "prisma generate",
