@@ -4,8 +4,9 @@ name: desktop installers
 #   installers as downloadable artifacts on that run.
 # - Pull requests that change the desktop app build them as artifacts too.
 # - Push a tag such as v0.1.0 to also attach them to a draft GitHub release.
-# The server address comes from the repository variable MOCHI_SERVER_URL
-# (Settings → Secrets and variables → Actions → Variables), e.g. https://mochi.example.com
+# The installers talk to https://mochi.vay.hu. To build for another server, set
+# the repository variable MOCHI_SERVER_URL (Settings → Secrets and variables →
+# Actions → Variables).
 on:
   workflow_dispatch:
   # Pull requests that touch the desktop app build them too, to try before merging.
@@ -44,7 +45,7 @@ jobs:
               apps/desktop/release/latest-linux.yml
     runs-on: ${{ matrix.os }}
     env:
-      MOCHI_SERVER_URL: ${{ vars.MOCHI_SERVER_URL }}
+      MOCHI_SERVER_URL: ${{ vars.MOCHI_SERVER_URL || 'https://mochi.vay.hu' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v7

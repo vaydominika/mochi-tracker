@@ -31,7 +31,7 @@ A distributed app only talks to an **https** address with nothing after the name
 
 ### On GitHub (recommended)
 
-1. In the repository, open **Settings → Secrets and variables → Actions → Variables** and add `MOCHI_SERVER_URL` with your server's address, such as `https://mochi.example.com`.
+1. The workflow builds the installers for **https://mochi.vay.hu**. To use another server, add `MOCHI_SERVER_URL` under **Settings → Secrets and variables → Actions → Variables**.
 2. To try a build: **Actions → desktop installers → Run workflow**. When it finishes, the installers are under **Artifacts** on that run.
 3. To publish a version: push a tag such as `v0.1.0` (`git tag v0.1.0 && git push origin v0.1.0`). The version in the tag becomes the app's version, and the installers are attached to a **draft** release. Check it, then press **Publish release**.
 
@@ -58,7 +58,7 @@ The installers are not code-signed yet, so the first start shows a warning:
 - **macOS:** right-click Mochi in Applications and choose **Open**, then **Open** again. If macOS says the app is damaged, run `xattr -cr /Applications/Mochi.app` in Terminal.
 - **Linux:** make the AppImage executable (`chmod +x`), then run it.
 
-Signing removes these warnings. Later options: an Apple Developer ID (99 USD a year) plus notarization for macOS, and a code-signing certificate or Azure Trusted Signing for Windows. electron-builder supports both through environment variables in the workflow.
+Mochi stays unsigned by choice (decided 13 Dec 2026): signing would need a paid Apple Developer ID and a Windows code-signing certificate. A download page should show these steps next to the buttons.
 
 ## What the server on the VPS needs
 
